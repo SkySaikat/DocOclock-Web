@@ -343,7 +343,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onClose, onLoginSuccess,
                   </Button>
                 </form>
               )
-            ) : !successMessage && (
+            ) : !successMessage && mode === 'signup' && (
               <>
                 {/* ── STEP 1: Email Input ── */}
                 {signupStep === 'EMAIL' && (
@@ -518,6 +518,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onClose, onLoginSuccess,
                           type="password"
                           placeholder="••••••••"
                           className="w-full pl-11 pr-4 py-4 bg-white border border-[#f2f2f2] rounded-2xl focus:border-medical-500 outline-none font-medium text-base transition-colors placeholder:text-ink-400"
+                          minLength={12}
+                          aria-label="Password (at least 12 characters)"
                           value={signupData.password}
                           onChange={e => setSignupData({ ...signupData, password: e.target.value })}
                         />

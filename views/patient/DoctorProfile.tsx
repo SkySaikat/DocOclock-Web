@@ -276,8 +276,8 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
   const infoRows: [string, React.ReactNode][] = [
     ['BMDC Number', doctor.bmdcNumber || (doctor as any).bmdc_number || '—'],
     ['Specialty', doctor.specialty || '—'],
-    ['Consultation Fee', consultFee != null ? <>৳{consultFee} <span className="ml-2 text-content-tertiary">(inc. VAT)</span></> : '—'],
-    ['Follow-Up Fee', <>৳{followUpFee} <span className="ml-2 text-content-tertiary">(within 30 days)</span></>],
+    ['Consultation Fee', consultFee != null ? <>৳{consultFee} <span className="ml-2 text-content-tertiary">payable at chamber</span></> : '—'],
+    ['Follow-Up Fee', <>৳{followUpFee} <span className="ml-2 text-content-tertiary">(confirm terms with chamber)</span></>],
     ['Experience', `${doctor.experienceYears || (doctor as any).experience_years || 0}+ years`],
     ['Patients Treated', `${doctor.totalPatients || (doctor as any).total_patients || 0}+`],
   ];
@@ -334,7 +334,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                 <span className="grid size-[132px] place-items-center rounded-[26px] bg-primary-100 font-display text-[40px] font-bold text-primary-700 ring-4 ring-primary-50 sm:h-[200px] sm:w-[170px]">{initials}</span>
               )}
               <span className="absolute -bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-primary-500 px-3 py-1 text-[12px] font-semibold text-white shadow-md">
-                <ShieldCheck size={13} /> BMDC Verified
+                <ShieldCheck size={13} /> BMDC details
               </span>
             </div>
 
@@ -363,7 +363,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
               <p className="text-[15px] font-semibold text-ink-700">Consultation Fee</p>
               <p className="mt-1 flex items-baseline gap-2">
                 <span className="font-display text-[44px] font-extrabold leading-none text-primary-600">{minFee != null ? `৳${minFee}` : '—'}</span>
-                <span className="text-[14px] text-content-secondary">{feesDiffer ? 'starting · inc. VAT' : '(inc. VAT)'}</span>
+                <span className="text-[14px] text-content-secondary">{feesDiffer ? 'starting fee' : 'payable at chamber'}</span>
               </p>
             </div>
             {renderBook('h-14 w-full text-[17px]')}
