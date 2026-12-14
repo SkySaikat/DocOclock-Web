@@ -34,6 +34,8 @@ const STATUS_CHIP: Record<AppointmentStatus, { label: string; icon: string; clas
     consulting: { label: 'Ongoing', icon: 'status-time.svg', className: 'text-[#4c8cdb]' },
     completed: { label: 'Completed', icon: 'status-check.svg', className: 'text-[#24b565]' },
     cancelled: { label: 'Cancelled', icon: 'status-close.svg', className: 'text-[#ed7272]' },
+    expired: { label: 'Expired', icon: 'status-no-show.svg', className: 'text-[#666666]' },
+    no_show: { label: 'No-show', icon: 'status-no-show.svg', className: 'text-[#666666]' },
     late: { label: 'Late', icon: 'status-no-show.svg', className: 'text-[#7e7e7e]' },
 };
 

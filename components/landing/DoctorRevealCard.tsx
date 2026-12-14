@@ -47,8 +47,8 @@ export const DoctorRevealCard: React.FC<DoctorRevealCardProps> = ({
 }) => {
    const safeSpecialty = specialty || '';
    const qualification = degrees || `MBBS, FCPS(${safeSpecialty.toUpperCase()})`;
-   const patients = totalPatients && totalPatients > 0 ? formatPatients(totalPatients) : '2.5K';
-   const years = experience && Number(experience) > 0 ? String(experience) : '10';
+   const patients = totalPatients && totalPatients > 0 ? formatPatients(totalPatients) : '0';
+   const years = experience && Number(experience) > 0 ? String(experience) : '0';
 
    return (
       <div className={`dcf font-display ${className}`} onClick={onClick}>

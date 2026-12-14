@@ -26,9 +26,11 @@ const STATUS_OPTIONS: { id: StatusKey; label: string }[] = [
    { id: 'completed', label: 'Completed' },
    { id: 'cancelled', label: 'Cancelled' },
    { id: 'late', label: 'Late' },
+   { id: 'expired', label: 'Expired' },
+   { id: 'no_show', label: 'No-show' },
 ];
 const STATUS_LABEL: Record<Appointment['status'], string> = {
-   waiting: 'Upcoming', consulting: 'Ongoing', completed: 'Completed', cancelled: 'Cancelled', late: 'Late',
+   waiting: 'Upcoming', consulting: 'Ongoing', completed: 'Completed', cancelled: 'Cancelled', late: 'Late', expired: 'Expired', no_show: 'No-show',
 };
 
 const inTimeWindow = (date: string, key: TimeKey) => {

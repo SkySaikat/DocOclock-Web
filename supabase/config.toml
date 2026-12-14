@@ -1,0 +1,4 @@
+[functions.auth-bridge]
+verify_jwt = false
+# Public entry point: credentials/Google tokens are verified inside the function;
+# rate limits fail closed. Every other function must verify its caller's JWT.

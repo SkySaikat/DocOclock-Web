@@ -1,5 +1,5 @@
 /**
- * Confirm modal (Figma Modal 368:14285, 411x142): "Do you want to complete this session?" with No / Yes, Complete.
+ * Confirm modal (Figma Modal 368:14285, 411x142): "Complete this consultation?" with No / Complete patient.
  * Centred on a 30% black scrim (DISSOLVE 300ms EASE_OUT), r12, shadow 0 0 18.1px 15%. Presentational; the caller runs the completion.
  * <ConfirmCompleteModal onCancel onConfirm />  (scrim click, Esc and "No" call onCancel)
  */
@@ -16,9 +16,9 @@ interface ConfirmCompleteModalProps {
 }
 
 export const ConfirmCompleteModal: React.FC<ConfirmCompleteModalProps> = ({
-  title = 'Do you want to complete this session?',
-  description = 'Manage all your queues and get ready for the next ones ',
-  confirmLabel = 'Yes, Complete',
+  title = 'Complete this consultation?',
+  description = 'This marks the current patient completed and removes them from the live queue.',
+  confirmLabel = 'Complete patient',
   cancelLabel = 'No',
   onCancel,
   onConfirm,

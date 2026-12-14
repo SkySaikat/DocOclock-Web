@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { consultationMinutes, doctorDisplayName } from '../../utils/appointments';
+import React, { useState, useEffect, useRef } from 'react';
 import { Doctor, Chamber, UserRole, Relationship, Appointment } from '../../types';
 import { Button } from '../../components/ui/Button';
 import { MapPin, Clock, Calendar, CalendarDays, ArrowLeft, ArrowRight, Star, GraduationCap, AlertCircle, CheckCircle, X, ChevronRight, Briefcase, Award, Users, Send, Loader2, ShieldCheck, Zap } from 'lucide-react';
@@ -19,6 +20,7 @@ interface DoctorProfileProps {
 }
 
 export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoctor, doctorId, onBack, onBookSuccess, userRole, onLoginRequest, onNavigate }) => {
+  const [profileError, setProfileError] = useState(false);
   const [doctor, setDoctor] = useState<Doctor | null>(initialDoctor || null);
   const [activeTab, setActiveTab] = useState<'About' | 'Availability' | 'Experience' | 'Education' | 'Reviews'>('About');
   const { autoSync, isConnected: calConnected } = useGoogleCalendar();
@@ -40,7 +42,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
       try {
         const { supabase } = await import('../../supabase');
         const { data, error } = await supabase
-          .from('profiles')
+          .from('public_doctors')
           .select('*')
           .eq('id', doctorId)
           .single();
@@ -48,7 +50,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
         if (error) throw error;
         if (data) setDoctor({ ...data, name: (data as any).full_name || (data as any).name || '' } as any);
       } catch (err) {
-        console.error('Error fetching doctor by ID:', err);
+        setProfileError(true);
       }
     };
     fetchDoctorById();
@@ -80,6 +82,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
   const [isAddingNew, setIsAddingNew] = useState(false);
   const [newPatientData, setNewPatientData] = useState({ name: '', gender: 'Male' as const, relationship: 'Other' as Relationship });
 
+  const bookingRequestId = useRef(crypto.randomUUID());
   const [isBooking, setIsBooking] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
 
@@ -123,19 +126,17 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
   // Fetch taken serials when chamber + date change (for time slot picker)
   useEffect(() => {
     if (!selectedChamber || !selectedDate) return;
-    import('../../storage').then(({ fetchAppointments }) => {
-      fetchAppointments({ doctorId: doctor?.id, hospitalId: selectedChamber.id, date: selectedDate })
-        .then((apps: any[]) => {
-          const active = apps.filter((a: any) => a.status !== 'cancelled');
-          setTakenSerials(new Set(active.map((a: any) => a.serialNumber)));
-        })
-        .catch(() => {});
+    import('../../storage').then(({ fetchBookingAvailability }) => {
+      fetchBookingAvailability(selectedChamber.id, selectedDate)
+        .then(data => setTakenSerials(new Set(data.takenSerials)))
+        .catch(() => setBookingError('Availability could not be loaded. Please retry.'));
     });
     setSelectedTimeSlot(null);
   }, [selectedChamber?.id, selectedDate]);
 
   const handleBookClick = () => {
     if (userRole === UserRole.PATIENT) {
+      bookingRequestId.current = crypto.randomUUID();
       setBookingStep(1);
       setConfirmedApp(null);
       setIsBookingModalOpen(true);
@@ -174,8 +175,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
         return;
       }
 
-      const familySuffix = session.id.includes('-') ? session.id.split('-')[1] : session.id;
-      const finalPatientId = isAddingNew ? `family-${familySuffix}-${Date.now()}` : session.id;
+      const finalPatientId = session.id;
       const appointmentTime = selectedTimeSlot?.time || (selectedChamber as any).schedule[0]?.startTime || 'N/A';
 
       const doctorName = doctor.name || (doctor as any).full_name || '';
@@ -192,9 +192,11 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
         isAddingNew ? newPatientData.name : session.name,
         session.phone || '',
         {
+          requestId: bookingRequestId.current,
           preferredSerial: selectedTimeSlot?.serial,
           chiefComplaint: chiefComplaint || undefined,
           visitType: visitType || undefined,
+          familyMemberName: isAddingNew ? newPatientData.name.trim() : undefined,
         }
       );
 
@@ -211,30 +213,6 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
           fee: (selectedChamber as any).feeNormal || 0,
           serialNumber: newApp.serialNumber || 0,
         }]);
-      }
-
-      // Fire-and-forget notifications
-      const patientId = isAddingNew ? null : session?.id;
-      const chamberName = (selectedChamber as any).hospitalName || 'the clinic';
-      if (patientId) {
-        createNotification({
-          recipient_id: patientId,
-          title: 'Appointment Confirmed',
-          body: `Serial #${newApp.serialNumber} with Dr. ${doctorName} on ${selectedDate} at ${chamberName}.`,
-          type: 'appointment_booked',
-          link: '/patient/appointments',
-          metadata: { appointment_id: newApp.id, doctor_id: doctor.id },
-        });
-      }
-      if (doctor.id) {
-        createNotification({
-          recipient_id: doctor.id,
-          title: 'New Appointment Booked',
-          body: `${isAddingNew ? newPatientData?.name || 'A patient' : session?.name || 'A patient'} booked on ${selectedDate}.`,
-          type: 'appointment_booked',
-          link: '/doctor/serial-manager',
-          metadata: { appointment_id: newApp.id },
-        });
       }
 
       setConfirmedApp(newApp);
@@ -298,7 +276,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
   const stats: { label: string; value: React.ReactNode }[] = [
     { label: 'Experience', value: `${expYears}+ Years` },
     { label: 'BMDC Number', value: bmdc },
-    { label: 'Rating', value: <span className="flex items-center gap-1"><Star size={15} className="fill-amber-400 text-amber-400" />{doctor.rating || 4.8}</span> },
+    { label: 'Rating', value: <span className="flex items-center gap-1"><Star size={15} className="fill-amber-400 text-amber-400" />{doctor.rating > 0 ? doctor.rating : 'Not yet rated'}</span> },
     { label: 'Patients', value: `${patientsCount}+` },
   ];
 
@@ -375,7 +353,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
             {renderBook('h-14 w-full text-[17px]')}
             <ul className="flex flex-col gap-2 text-[14px] text-content-secondary">
               <li className="flex items-center gap-2"><Zap size={15} className="text-primary-500" /> Serial confirmed instantly</li>
-              <li className="flex items-center gap-2"><Clock size={15} className="text-primary-500" /> About 12-15 minutes per visit</li>
+              <li className="flex items-center gap-2"><Clock size={15} className="text-primary-500" /> About {consultationMinutes(chambers[0]?.consultationDurationMinutes)} minutes per visit (estimate)</li>
             </ul>
           </div>
         </div>
@@ -593,6 +571,13 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                   <p className="font-stat text-7xl font-black text-ink-800 leading-none">#{confirmedApp.serialNumber ?? "-"}</p>
                 </div>
 
+                <dl className="text-left mb-6 space-y-2 text-content-secondary">
+                  <div><dt className="font-semibold">Date and chamber time</dt><dd>{confirmedApp.date} · {confirmedApp.time}</dd></div>
+                  <div><dt className="font-semibold">Chamber</dt><dd>{confirmedApp.hospitalName} · {confirmedApp.chamberLocation}</dd></div>
+                  <div><dt className="font-semibold">Payment</dt><dd>৳{confirmedApp.fee} payable at the chamber. No online payment has been collected.</dd></div>
+                  <div><dt className="font-semibold">Queue estimate</dt><dd>Open Track Serial on your appointment date for the latest people-ahead count and estimated start. Please allow 15 minutes to arrive.</dd></div>
+                </dl>
+                <p className="text-sm mb-4">Your confirmation is saved in My Appointments. Email and SMS delivery are not guaranteed.</p>
                 <Button fullWidth className="h-14 text-sm font-black uppercase tracking-widest" onClick={finishAndGoToAppointments}>View My Schedule</Button>
               </div>
             ) : (
@@ -782,7 +767,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                         <div className="flex justify-between items-center"><span className="text-[12px] text-[#909090]">Date</span><span className="font-semibold text-[#171717] text-[13px]">{selectedDate}</span></div>
                         <div className="flex justify-between items-center"><span className="text-[12px] text-[#909090]">Patient</span><span className="font-semibold text-[#171717] text-[13px]">{isAddingNew ? newPatientData.name || '—' : session?.name}</span></div>
                         {selectedTimeSlot && <div className="flex justify-between items-center"><span className="text-[12px] text-[#909090]">Time Slot</span><span className="font-semibold text-medical-500 text-[13px]">{selectedTimeSlot.time} · Serial #{selectedTimeSlot.serial}</span></div>}
-                        <div className="border-t border-medical-200 pt-3.5 flex justify-between items-center"><span className="text-[13px] font-semibold text-[#171717]">Amount to Pay</span><span className="text-xl font-bold text-medical-500">৳ {(selectedChamber as any).feeNormal}</span></div>
+                        <div className="border-t border-medical-200 pt-3.5 flex justify-between items-center"><span className="text-[13px] font-semibold text-[#171717]">Fee payable at the chamber</span><span className="text-xl font-bold text-medical-500">৳ {(selectedChamber as any).feeNormal}</span></div>
                       </div>
 
                       {bookingError && (

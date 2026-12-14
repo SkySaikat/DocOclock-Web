@@ -145,8 +145,8 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
   const consultingCount = filteredAppointments.filter(a => a.status === 'consulting').length;
   const finishedCount = filteredAppointments.filter(a => a.status === 'completed').length;
   const cancelledCount = filteredAppointments.filter(a => a.status === 'cancelled').length;
-  const revenueTotal = filteredAppointments.filter(a => a.status === 'completed').reduce((sum, a) => sum + (a.fee || 0), 0);
-  const potentialRevenueTotal = activeFiltered.reduce((sum, a) => sum + (a.fee || 0), 0);
+  const revenueTotal = filteredAppointments.filter(a => a.paymentStatus === 'paid').reduce((sum, a) => sum + (a.fee || 0), 0);
+  const potentialRevenueTotal = activeFiltered.filter(a => a.paymentStatus !== 'paid').reduce((sum, a) => sum + (a.fee || 0), 0);
   const queueProgress = totalPatients > 0 ? finishedCount / totalPatients : 0;
 
   const selectedHospitalName = hospitals.find((h: any) => String(h.id) === String(selectedHospitalId))?.hospitalName;
@@ -189,7 +189,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
             image: doctor.image || doctor.image_url,
             hospitalName: selectedHospitalId ? selectedHospitalName : 'Main Chamber',
             experience: doctor.experience_years || doctor.experience || 0,
-            rating: doctor.rating || 5.0,
+            rating: doctor.rating || 0,
             totalPatients: doctor.total_patients || 0
           }}
           onManageClick={() => onNavigate?.('/doctor/practice-settings')}

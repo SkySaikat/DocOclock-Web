@@ -82,7 +82,7 @@ export const DoctorAnalytics: React.FC<{ onNavigate?: (path: string) => void }> 
 
          const existing = trendMap.get(key) || { name: key, patients: 0, revenue: 0 };
          existing.patients += 1;
-         if (a.status === 'completed') {
+         if (a.paymentStatus === 'paid') {
             existing.revenue += (a.fee || 0);
          }
          trendMap.set(key, existing);
@@ -146,17 +146,17 @@ export const DoctorAnalytics: React.FC<{ onNavigate?: (path: string) => void }> 
       const thisYear = now.getFullYear();
       const monthly = MONTHS.map((label, m) => {
          const inMonth = hospitalFiltered.filter(a => a.status !== 'cancelled' && new Date(a.date).getFullYear() === thisYear && new Date(a.date).getMonth() === m);
-         return { label, value: inMonth.length, done: inMonth.filter(a => a.status === 'completed').length, revenue: inMonth.filter(a => a.status === 'completed').reduce((t, a) => t + (a.fee || 0), 0) };
+         return { label, value: inMonth.length, done: inMonth.filter(a => a.status === 'completed').length, revenue: inMonth.filter(a => a.paymentStatus === 'paid').reduce((t, a) => t + (a.fee || 0), 0) };
       });
       const weekday = WEEKDAYS.map((label, d) => {
          const onDay = active.filter(a => new Date(a.date).getDay() === d);
-         return { label, value: onDay.length, done: onDay.filter(a => a.status === 'completed').length, revenue: onDay.filter(a => a.status === 'completed').reduce((t, a) => t + (a.fee || 0), 0) };
+         return { label, value: onDay.length, done: onDay.filter(a => a.status === 'completed').length, revenue: onDay.filter(a => a.paymentStatus === 'paid').reduce((t, a) => t + (a.fee || 0), 0) };
       });
       const hours = peakData
          .filter(p => /^\d/.test(p.name)) // skip non-clock slots such as "Walk-in"
          .map(p => ({ label: p.name, value: p.traffic, sortKey: hourSortKey(p.name) }))
          .sort((a, b) => a.sortKey - b.sortKey);
-      const earned = filteredApps.filter(a => a.status === 'completed').reduce((t, a) => t + (a.fee || 0), 0);
+      const earned = filteredApps.filter(a => a.paymentStatus === 'paid').reduce((t, a) => t + (a.fee || 0), 0);
       const expected = active.reduce((t, a) => t + (a.fee || 0), 0);
       const counts = {
          completed: filteredApps.filter(a => a.status === 'completed').length,

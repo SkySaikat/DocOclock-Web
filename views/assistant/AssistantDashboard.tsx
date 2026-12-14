@@ -1,3 +1,4 @@
+import { PROFILE_FIELDS } from '../../utils/profileFields';
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../AuthContext';
 import { supabase } from '../../supabase';
@@ -21,7 +22,7 @@ export const AssistantDashboard = ({ currentPath }: { currentPath?: string }) =>
       setLoading(false);
       return;
     }
-    const { data } = await supabase.from('profiles').select('*').eq('id', profile.parent_id).single();
+    const { data } = await supabase.from('profiles').select(PROFILE_FIELDS).eq('id', profile.parent_id).single();
     if (data) {
       setParentDoctor(data);
     }

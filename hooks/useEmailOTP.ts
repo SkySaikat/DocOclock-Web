@@ -23,19 +23,8 @@ export const useEmailOTP = () => {
     setOtpState({ step: 'SENDING', email, error: null });
 
     try {
-      // OTP generation and storage now happen entirely server-side, in the
-      // `send-otp` Supabase Edge Function (supabase/functions/send-otp) —
-      // this used to generate the code in the browser and write it directly
-      // to the open-RLS `email_otps` table, which meant anyone could insert
-      // their own OTP for any email address and skip the email step
-      // entirely. The Edge Function uses the service-role key, so the
-      // client never touches `email_otps` on the send path anymore.
-      const { data, error } = await supabase.functions.invoke('send-otp', {
-        body: { email },
-      });
-
-      if (error) throw new Error(error.message || 'Failed to send verification code.');
-      if (data?.error) throw new Error(data.error);
+      const { error } = await supabase.auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { shouldCreateUser: true, emailRedirectTo: window.location.origin + '/login' } });
+      if (error) throw new Error('Could not send a verification email. Please wait and retry.');
 
       setOtpState({ step: 'SENT', email, error: null });
       return true;
@@ -58,14 +47,9 @@ export const useEmailOTP = () => {
     setOtpState(prev => ({ ...prev, step: 'VERIFYING', error: null }));
 
     try {
-      const { data, error } = await supabase.rpc('verify_email_otp', {
-        p_email: otpState.email,
-        p_code: code,
-      });
-
-      if (error) throw error;
-
-      if (data === true) {
+      const { data, error } = await supabase.auth.verifyOtp({ email: otpState.email.trim().toLowerCase(), token: code.trim(), type: 'email' });
+      if (error) throw new Error('Invalid or expired code. Please try again.');
+      if (data.session) {
         setOtpState(prev => ({ ...prev, step: 'VERIFIED', error: null }));
         return true;
       } else {

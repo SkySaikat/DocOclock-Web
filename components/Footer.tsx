@@ -39,7 +39,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onRegister, onLogin 
             variant="figma"
             tone="light"
             center
-            eyebrow="Join to Dococlock"
+            eyebrow="Join DocOclock"
             title="Healthcare made simple with smarter appointment scheduling."
             titleClassName="max-w-[759px]"
           />

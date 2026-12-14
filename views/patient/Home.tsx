@@ -71,7 +71,7 @@ const PANELS = [
 ];
 
 const WHY_POINTS = [
-   { icon: ShieldCheck, tone: 'bg-primary-500', text: 'Book a BMDC-verified specialist in minutes. Pick a doctor, a chamber and a time slot from their live schedule.' },
+   { icon: ShieldCheck, tone: 'bg-primary-500', text: 'Book a listed specialist in minutes. Pick a doctor, a chamber and a time slot from their live schedule.' },
    { icon: Radio, tone: 'bg-secondary-500', text: 'Track your serial live, so you arrive when it is your turn instead of waiting hours outside the chamber.' },
    { icon: FileText, tone: 'bg-primary-700', text: 'Every prescription is saved to your account as a digital record you can view or download anytime.' },
 ];
@@ -82,8 +82,8 @@ const FAQ_ITEMS = [
       a: 'Search by specialty or name, pick a time slot from the doctor’s live schedule, and confirm — your booking is instant, no phone calls required.',
    },
    {
-      q: 'Is every doctor on Dococlock BMDC verified?',
-      a: 'Yes. Every doctor is verified against their BMDC registration before they can accept a single patient on the platform.',
+      q: 'How can I check a doctor’s qualifications?',
+      a: 'Doctor profiles show their BMDC number and qualifications. Confirm registration with BMDC and the clinic before booking; a platform listing is not an independent accreditation.',
    },
    {
       q: 'How does live queue tracking work?',
@@ -130,7 +130,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, onSelectDoctor, userRole
             .limit(3);
          if (!reviewRows || reviewRows.length === 0) { setTestimonials([]); return; }
          const patientIds = [...new Set(reviewRows.map((r: any) => r.patient_id))];
-         const { data: patients } = await supabase.from('profiles').select('id, name, image').in('id', patientIds);
+         const patients: any[] = []; // Public reviews never fetch private patient profiles.
          const byId = new Map((patients || []).map((p: any) => [p.id, p]));
          setTestimonials(
             reviewRows.map((r: any) => ({
@@ -166,10 +166,10 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, onSelectDoctor, userRole
                <div className="flex flex-col items-start">
                   <div className="mb-6 flex flex-wrap gap-3">
                      <span className="inline-flex items-center gap-2 rounded-full border border-primary-200 bg-primary-50 px-4 py-1.5 text-[14px] font-medium text-primary-700">
-                        <span className="size-2 rounded-full bg-primary-500" /> Now live near you
+                        <span className="size-2 rounded-full bg-primary-500" /> Find a doctor by specialty
                      </span>
                      <span className="inline-flex items-center rounded-full border border-ink-200 bg-ink-50 px-4 py-1.5 text-[14px] font-medium text-ink-700">
-                        BMDC-verified doctors
+                        Doctors with BMDC details
                      </span>
                   </div>
                   <h1 className="font-display text-[44px] font-extrabold leading-[1.02] tracking-[-0.03em] text-ink-900 sm:text-[56px] md:text-[72px]">
@@ -202,7 +202,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, onSelectDoctor, userRole
                      <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-primary-50 text-primary-600"><Check size={22} /></span>
                      <div>
                         <p className="text-[18px] font-semibold text-ink-900">Booking Confirmed</p>
-                        <p className="text-[15px] text-ink-500">Dr. Sarah Rahman · Cardiology Chamber</p>
+                        <p className="text-[15px] text-ink-500">Illustration · Example chamber</p>
                      </div>
                   </div>
                   <div className="rounded-2xl border border-ink-100 bg-white p-6 shadow-sm">

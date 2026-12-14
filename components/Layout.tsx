@@ -213,7 +213,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, userRole, onLogout, on
                 Doctor Login
               </button>
               <button onClick={() => onLoginClick?.(UserRole.PATIENT)} className="h-11 px-5 rounded-xl bg-primary-50 font-inter font-semibold text-[16px] text-primary-700 hover:bg-primary-100 transition-colors cursor-pointer inline-flex items-center gap-2 whitespace-nowrap">
-                <Radio size={16} /> Track Serial
+                <Radio size={16} /> Track Serial · Sign in
               </button>
               <button onClick={() => onNavigate('/patient/doctors')} className="btn-sheen h-11 px-5 rounded-xl bg-primary-500 font-inter font-semibold text-[16px] text-white hover:bg-primary-600 transition-colors cursor-pointer inline-flex items-center gap-2 whitespace-nowrap">
                 <CalendarDays size={16} /> Book Now

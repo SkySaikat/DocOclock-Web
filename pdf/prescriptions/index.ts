@@ -29,11 +29,11 @@ export { generateMinimalPDF } from './minimalPDF';
  * @param template - Which visual template to use ('classic' | 'modern' | 'minimal')
  * @param filename - Optional custom filename (without extension)
  */
-export function downloadPrescriptionPDF(
+export async function downloadPrescriptionPDF(
   data: PrescriptionData,
   template: PrescriptionTemplate = 'modern',
   filename?: string
-): void {
+): Promise<void> {
   let doc;
 
   switch (template) {
@@ -51,7 +51,7 @@ export function downloadPrescriptionPDF(
   }
 
   const safeName = filename || `Rx_${data.patientName.replace(/\s+/g, '_')}_${data.date.replace(/\//g, '-')}`;
-  doc.save(`${safeName}.pdf`);
+  await doc.save(`${safeName.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`, { returnPromise: true });
 }
 
 /**

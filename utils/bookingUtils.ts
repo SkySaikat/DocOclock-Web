@@ -1,4 +1,4 @@
-import { getDoctorClosureSettings, fetchDoctorChambers, fetchAppointments } from '../storage';
+import { getDoctorClosureSettings, fetchDoctorChambers, fetchBookingAvailability } from '../storage';
 import { getWeekdayNumber } from './date';
 
 export type ValidationResult = {
@@ -43,15 +43,8 @@ export const validateBooking = async ({
     }
 
     // 3. Check Daily Booking Limit
-    const existingBookings = await fetchAppointments({
-        doctorId,
-        hospitalId: chamberId,
-        date: selectedDate
-    });
-
-    const activeBookings = existingBookings.filter(app => app.status !== 'cancelled');
-
-    if (activeBookings.length >= daySchedule.dailyLimit) {
+    const availability = await fetchBookingAvailability(chamberId, selectedDate);
+    if (availability.count >= daySchedule.dailyLimit) {
         return { success: false, reason: 'LIMIT_REACHED' };
     }
 

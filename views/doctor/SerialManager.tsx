@@ -199,7 +199,7 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
       setIsSavingDelay(true);
 
       try {
-         const newStatus = doctorStatus === 'not-arrived' ? 'DELAYED' : 'BREAK';
+         const newStatus = localDelay > 0 ? (doctorStatus === 'not-arrived' ? 'DELAYED' : 'BREAK') : 'ACTIVE';
          const meta: DoctorSessionMeta = {
             ...DEFAULT_SESSION_META,
             status: newStatus,
@@ -227,7 +227,7 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
                createNotification({
                  recipient_id: a.patientId,
                  title: `Doctor Running ${localDelay} Min Late`,
-                 body: `Dr. ${doctor?.name || 'Your doctor'} will be ${localDelay} minutes late. Your serial #${a.serialNumber} has been updated.`,
+                 body: `${doctor?.name || 'Your doctor'} will be ${localDelay} minutes late. Your serial #${a.serialNumber} has been updated.`,
                  type: 'delay_alert',
                  link: '/live-serial',
                  metadata: { appointment_id: a.id, delay_minutes: localDelay },
@@ -697,8 +697,8 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
          {showCompleteConfirm && currentApp && (
             <ConfirmCompleteModal
                onCancel={() => setShowCompleteConfirm(false)}
-               onConfirm={() => {
-                  updateAppStatus(currentApp.id, 'completed');
+               onConfirm={async () => {
+                  await updateAppStatus(currentApp.id, 'completed');
                   setShowCompleteConfirm(false);
                }}
             />

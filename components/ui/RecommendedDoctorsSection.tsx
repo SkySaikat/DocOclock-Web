@@ -68,7 +68,7 @@ export const RecommendedDoctorsSection: React.FC<RecommendedDoctorsSectionProps>
                                         specialty: doc.specialty,
                                         bmdcNumber: doc.bmdcNumber,
                                         experience: doc.experienceYears || 12,
-                                        rating: doc.rating || 4.8,
+                                        rating: doc.rating || 0,
                                         totalPatients: doc.totalPatients || 2500,
                                         image: doc.imageUrl,
                                         hospitalName: (doc.chambers || [])[0]?.hospitalName

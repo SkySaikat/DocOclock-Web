@@ -21,6 +21,7 @@ export const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
       try {
          setDownloadingRxId(rxId);
          await downloadPrescriptionPDF(rxId);
+         showToast('Prescription PDF downloaded.', 'success');
       } catch (error) {
          console.error('Download failed:', error);
          showToast('Failed to download prescription. Please try again.', 'error');
@@ -54,7 +55,7 @@ export const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
 
             const [doctorsResponse, chambersResponse] = await Promise.all([
                doctorIds.length > 0
-                  ? supabase.from('profiles').select('*').in('id', doctorIds)
+                  ? supabase.from('public_doctors').select('*').in('id', doctorIds)
                   : Promise.resolve({ data: [] }),
                hospitalIds.length > 0
                   ? supabase.from('chambers').select('*').in('id', hospitalIds)
@@ -404,8 +405,8 @@ export const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
                      <PrescriptionFlashCard rx={selectedRx} />
                   </div>
                   <div className="flex gap-2 border-t border-ink-100 bg-white p-5">
-                     <DashboardButton variant="gradient" icon={<Printer size={18} />} className="flex-1 pr-4"><span className="relative z-[1] px-3">Print Rx</span></DashboardButton>
-                     <button type="button" aria-label="Share prescription" className="grid size-12 shrink-0 place-items-center rounded-full bg-ink-50 text-content-secondary"><Share2 size={20} /></button>
+                     <DashboardButton variant="gradient" icon={<Printer size={18} />} className="flex-1 pr-4" onClick={() => handleDownload(selectedRx.id)} disabled={downloadingRxId === selectedRx.id}><span className="relative z-[1] px-3">Download PDF</span></DashboardButton>
+                     
                   </div>
                </div>
             </div>

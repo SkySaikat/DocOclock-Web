@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Activity, AlarmClock, AlertCircle, ArrowRight, Building2, CalendarDays, Clock, Coffee, Hourglass, MapPin, Radio, RefreshCw, Stethoscope, Users } from 'lucide-react';
 import { MaskIcon } from '../../components/dashboard';
-import { PatientStorage, fetchAppointments, fetchQueueSession, DoctorSessionMeta, DEFAULT_SESSION_META, QueueSessionStatus } from '../../storage';
+import { PatientStorage, fetchAppointments, fetchQueueSession, fetchDoctorChambers, fetchQueueSnapshot, DoctorSessionMeta, DEFAULT_SESSION_META, QueueSessionStatus } from '../../storage';
 import { Appointment } from '../../types';
 import { calculateEstimatedTime } from '../../utils/timeUtils';
+import { isLiveAppointment, queueEstimate, consultationMinutes } from '../../utils/appointments';
 import { getLocalISODate } from '../../utils/date';
 
 interface LiveSerialProps {
@@ -13,6 +14,9 @@ interface LiveSerialProps {
 export const LiveSerial: React.FC<LiveSerialProps> = ({ appointmentId }) => {
 
    const session = PatientStorage.get();
+   const [loadError, setLoadError] = useState<string | null>(null);
+   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+   const [duration, setDuration] = useState(15);
    const [allAppointments, setAllAppointments] = useState<Appointment[]>([]);
    const [currentTime, setCurrentTime] = useState(new Date());
    const [isLoading, setIsLoading] = useState(true);
@@ -21,7 +25,7 @@ export const LiveSerial: React.FC<LiveSerialProps> = ({ appointmentId }) => {
    const [isDoctorArrived, setIsDoctorArrived] = useState(false);
 
    const loadData = async () => {
-      if (!session) return;
+      if (!session) { setIsLoading(false); setAllAppointments([]); return; }
 
       try {
          const today = getLocalISODate();
@@ -30,7 +34,7 @@ export const LiveSerial: React.FC<LiveSerialProps> = ({ appointmentId }) => {
          // 1. If ID is provided, fetch specifically by ID
          if (appointmentId) {
             const results = await fetchAppointments({ id: appointmentId });
-            if (results.length > 0) {
+            if (results.length > 0 && results[0].patientId === session.id && isLiveAppointment(results[0])) {
                targetApp = results[0];
             }
          }
@@ -38,23 +42,29 @@ export const LiveSerial: React.FC<LiveSerialProps> = ({ appointmentId }) => {
          // 2. Fallback: Search for today's appointment if no targetApp yet
          if (!targetApp) {
             const apps = await fetchAppointments({ patientId: session.id, date: today });
-            targetApp = apps.find(a => a.date === today && a.status !== 'cancelled' && a.isVisibleToPatient !== false);
+            targetApp = apps.find(a => isLiveAppointment(a));
          }
 
          if (targetApp) {
-            const [fullQueue, qSession] = await Promise.all([
-               fetchAppointments({ doctorId: targetApp.doctorId, hospitalId: targetApp.hospitalId, date: targetApp.date }),
-               fetchQueueSession(targetApp.doctorId, targetApp.hospitalId, targetApp.date)
+            const [fullQueue, qSession, chambers] = await Promise.all([
+               fetchQueueSnapshot(targetApp.id),
+               fetchQueueSession(targetApp.doctorId, targetApp.hospitalId, targetApp.date),
+               fetchDoctorChambers(targetApp.doctorId)
             ]);
+            setDuration(consultationMinutes(chambers.find(c => c.id === targetApp.hospitalId)?.consultationDurationMinutes));
 
-            setAllAppointments(fullQueue);
+            setAllAppointments([...fullQueue.filter(a => a.id !== targetApp.id), targetApp]);
             setQueueSessionStatus(qSession.sessionStatus);
             setSessionMeta(qSession.meta);
             setIsDoctorArrived(qSession.isDoctorArrived);
          } else {
             setAllAppointments([]);
          }
+         setLoadError(null);
+         setLastUpdated(new Date());
       } catch (error) {
+         setAllAppointments([]);
+         setLoadError('The queue could not be refreshed. Please retry; the last position may have changed.');
          console.error('Error loading live serial data from Supabase:', error);
       } finally {
          setIsLoading(false);
@@ -68,22 +78,19 @@ export const LiveSerial: React.FC<LiveSerialProps> = ({ appointmentId }) => {
          setCurrentTime(new Date());
       }, 10000);
       return () => clearInterval(timer);
-   }, []);
+   }, [session?.id, appointmentId]);
 
    const myApp = useMemo(() => {
       if (!session) return null;
       const today = getLocalISODate();
 
       if (appointmentId) {
-         return allAppointments.find(a => a.id === appointmentId) || null;
+         return allAppointments.find(a => a.id === appointmentId && a.patientId === session.id && isLiveAppointment(a)) || null;
       }
 
       // Fallback for cases where ID isn't passed (direct nav)
       const userApps = allAppointments.filter(a =>
-         (a.patientId === session.id || a.patientId.startsWith('family-')) &&
-         a.date === today &&
-         a.status !== 'cancelled' &&
-         a.isVisibleToPatient !== false
+         a.patientId === session.id && isLiveAppointment(a, today)
       );
       return userApps.sort((a, b) => b.serialNumber - a.serialNumber)[0];
    }, [session?.id, allAppointments, appointmentId]);
@@ -91,65 +98,11 @@ export const LiveSerial: React.FC<LiveSerialProps> = ({ appointmentId }) => {
 
 
 
-   const liveStats = useMemo(() => {
-      if (!myApp) return null;
-
-      const today = getLocalISODate();
-      const doctorApps = allAppointments.filter(a =>
-         a.doctorId === myApp.doctorId &&
-         a.hospitalId === myApp.hospitalId &&
-         a.date === today &&
-         a.isVisibleToPatient !== false
-      );
-
-      const servingApp = doctorApps.find(a => a.status === 'consulting');
-      const completedApps = doctorApps.filter(a => a.status === 'completed').sort((a, b) => b.serialNumber - a.serialNumber);
-      const lastCompletedToken = completedApps[0]?.serialNumber || 0;
-
-      const visibleQueue = doctorApps.sort((a, b) => a.serialNumber - b.serialNumber);
-      const servingToken = servingApp ? servingApp.serialNumber : visibleQueue.find(a => a.status === 'waiting')?.serialNumber || (lastCompletedToken + 1);
-
-      const patientsAheadCount = visibleQueue.filter(a => a.serialNumber < myApp.serialNumber && a.status === 'waiting' && a.id !== myApp.id).length;
-
-      const avgTimePerPatientMins = 10;
-      let estimatedTime: Date;
-
-      if (servingApp) {
-         const totalPatientsToWait = Math.max(0, myApp.serialNumber - servingApp.serialNumber);
-         estimatedTime = new Date(currentTime.getTime() + totalPatientsToWait * avgTimePerPatientMins * 60000);
-      } else {
-         const startTimePart = myApp.time.split('-')[0].trim();
-         const [time, modifier] = startTimePart.split(' ');
-         let [hours, minutes] = time.split(':').map(Number);
-         if (modifier === 'PM' && hours < 12) hours += 12;
-         if (modifier === 'AM' && hours === 12) hours = 0;
-
-         const startTime = new Date();
-         startTime.setHours(hours, minutes, 0, 0);
-
-         const baselineTime = currentTime > startTime ? currentTime : startTime;
-         const waitFromStartMinutes = (myApp.serialNumber - 1) * avgTimePerPatientMins + (Number(sessionMeta.delayMinutes) || 0);
-         estimatedTime = new Date(startTime.getTime() + waitFromStartMinutes * 60000);
-
-         if (estimatedTime < baselineTime) {
-            estimatedTime = new Date(baselineTime.getTime() + (myApp.serialNumber - (lastCompletedToken + 1)) * avgTimePerPatientMins * 60000);
-         }
-      }
-
-      const arrivalTime = new Date(estimatedTime.getTime() - 15 * 60000);
-      const waitTimeMinutes = Math.max(0, Math.ceil((estimatedTime.getTime() - currentTime.getTime()) / 60000));
-
-      return {
-         servingToken,
-         patientsAhead: patientsAheadCount,
-         waitTimeMinutes,
-         estimatedTime,
-         arrivalTime,
-         totalToday: doctorApps.length,
-         queue: doctorApps.sort((a, b) => a.serialNumber - b.serialNumber)
-      };
-   }, [myApp?.id, allAppointments, currentTime, sessionMeta]);
-
+   const liveStats = useMemo(() => myApp ? queueEstimate({
+      appointment: myApp, queue: allAppointments, now: currentTime, duration,
+      delayMinutes: sessionMeta.delayMinutes, delayStartedAt: sessionMeta.delayStartedAt,
+      paused: sessionMeta.status === 'DELAYED' || sessionMeta.status === 'BREAK',
+   }) : null, [myApp, allAppointments, currentTime, duration, sessionMeta]);
 
    // Guard: return a placeholder if critical session data is not yet available
    if (isLoading) {
@@ -160,6 +113,7 @@ export const LiveSerial: React.FC<LiveSerialProps> = ({ appointmentId }) => {
       );
    }
 
+   if (loadError) return <div role="alert" className="p-6 bg-white rounded-2xl"><p>{loadError}</p><button onClick={loadData} className="mt-4 underline">Retry</button></div>;
    if (!myApp) {
       return (
          <div className="flex flex-col gap-6 font-display">
@@ -167,7 +121,7 @@ export const LiveSerial: React.FC<LiveSerialProps> = ({ appointmentId }) => {
             <div className="mx-auto flex max-w-md flex-col items-center gap-4 rounded-ds-xl bg-white/70 px-8 py-12 text-center shadow-ds-rise">
                <div className="grid size-16 place-items-center rounded-full bg-primary-50 text-primary-500"><Activity size={28} /></div>
                <h2 className="text-ds-title-24 text-content-primary">No Active Queue</h2>
-               <p className="text-ds-body text-content-secondary">You don't have any appointments scheduled for today.</p>
+               <p className="text-ds-body text-content-secondary">No active appointment is waiting today. Completed, cancelled, and expired appointments remain in your appointment history.</p>
                <button
                   onClick={() => window.location.href = '/patient/home'}
                   className="inline-flex items-center gap-2 text-ds-subtitle text-primary-500 hover:underline"
@@ -192,9 +146,7 @@ export const LiveSerial: React.FC<LiveSerialProps> = ({ appointmentId }) => {
    const delayMins = Number(sessionMeta.delayMinutes) || 0;
    const fmtTime = (d: Date) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true }).toLowerCase();
    const serialLabel = `#${String(myApp.serialNumber).padStart(2, '0')}`;
-   const startLabel = notStarted
-      ? calculateEstimatedTime(myApp.time, myApp.serialNumber, sessionMeta.delayMinutes).toLowerCase()
-      : fmtTime(stats.estimatedTime);
+   const startLabel = fmtTime(stats.estimatedTime);
    const waitLabel = isMyTurn ? 'Now' : stats.waitTimeMinutes >= 60
       ? `${Math.floor(stats.waitTimeMinutes / 60)}h ${stats.waitTimeMinutes % 60}m`
       : `~${stats.waitTimeMinutes}`;
@@ -210,7 +162,7 @@ export const LiveSerial: React.FC<LiveSerialProps> = ({ appointmentId }) => {
                ? { tone: 'info', icon: <Building2 size={22} />, title: "Doctor is in the hospital but hasn't started", text: `Your serial number is ${serialLabel}. Consultations will begin shortly.` }
                : notStarted
                   ? { tone: 'muted', icon: <Clock size={22} />, title: "Doctor hasn't started yet", text: `Your serial number is ${serialLabel}. We'll update this page as soon as the queue opens.` }
-                  : { tone: 'live', icon: <Radio size={22} />, title: 'Queue is live', text: `Serial #${String(currentServing?.serialNumber ?? stats.servingToken).padStart(2, '0')} is with the doctor now. Your serial number is ${serialLabel}.` };
+                  : { tone: 'live', icon: <Radio size={22} />, title: 'Queue is live', text: currentServing ? `Serial #${String(currentServing.serialNumber).padStart(2, '0')} is with the doctor now. Your serial number is ${serialLabel}.` : `The doctor is ready for the next patient. Your serial number is ${serialLabel}.` };
    const BANNER_TONE: Record<string, string> = {
       live: 'border-primary-200 bg-primary-50 text-primary-700',
       info: 'border-sky-200 bg-sky-50 text-sky-800',
@@ -221,7 +173,7 @@ export const LiveSerial: React.FC<LiveSerialProps> = ({ appointmentId }) => {
    return (
       <div className="flex flex-col gap-6 font-display">
          <div className="flex items-end justify-between gap-4">
-            <LiveHeader />
+            <div><LiveHeader /><p className="text-sm text-content-secondary">Last updated: {lastUpdated ? fmtTime(lastUpdated) : '—'} · Estimates may change</p></div>
             <button onClick={() => loadData()} className="inline-flex shrink-0 items-center gap-2 rounded-full border border-ink-100 bg-white px-4 py-2 text-ds-body text-content-secondary transition-colors duration-300 ease-ds-out hover:text-primary-500">
                <RefreshCw size={14} /> Refresh
             </button>

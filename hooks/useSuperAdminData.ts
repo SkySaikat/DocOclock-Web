@@ -1,3 +1,4 @@
+import { PROFILE_FIELDS } from '../utils/profileFields';
 import { useState, useCallback, useEffect } from 'react';
 import { supabase } from '../supabase';
 import { Doctor, PatientProfile } from '../types';
@@ -68,9 +69,9 @@ export const useSuperAdminData = () => {
   const fetchStats = useCallback(async () => {
     try {
       const [usersRes, docsRes, patientsRes, hospsRes, appsRes] = await Promise.all([
-        supabase.from('profiles').select('*', { count: 'exact', head: true }),
-        supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'DOCTOR'),
-        supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'PATIENT'),
+        supabase.from('profiles').select(PROFILE_FIELDS, { count: 'exact', head: true }),
+        supabase.from('profiles').select(PROFILE_FIELDS, { count: 'exact', head: true }).eq('role', 'DOCTOR'),
+        supabase.from('profiles').select(PROFILE_FIELDS, { count: 'exact', head: true }).eq('role', 'PATIENT'),
         supabase.from('hospitals').select('*', { count: 'exact', head: true }),
         supabase.from('appointments').select('*', { count: 'exact', head: true })
       ]);

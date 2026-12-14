@@ -136,13 +136,13 @@ export const DoctorCard: React.FC<DoctorCardProps> = ({
                 {/* Stat panels — Figma "Experience / Patients" pattern */}
                 <div className="grid grid-cols-2 gap-2">
                     <div className="rounded-2xl bg-ink-50 flex flex-col items-center justify-center gap-1 py-3">
-                        <span className="text-xl font-medium text-ink-900 leading-none">{doctor.experience || '10'}+</span>
+                        <span className="text-xl font-medium text-ink-900 leading-none">{doctor.experience ?? '0'}+</span>
                         <span className="flex items-center gap-1 text-[10px] font-medium text-ink-600">
                             <Clock size={10} /> Experience
                         </span>
                     </div>
                     <div className="rounded-2xl bg-ink-50 flex flex-col items-center justify-center gap-1 py-3">
-                        <span className="text-xl font-medium text-ink-900 leading-none">{doctor.totalPatients || '2.5K'}+</span>
+                        <span className="text-xl font-medium text-ink-900 leading-none">{doctor.totalPatients ?? '0'}+</span>
                         <span className="flex items-center gap-1 text-[10px] font-medium text-ink-600">
                             <Users size={10} /> Patients
                         </span>

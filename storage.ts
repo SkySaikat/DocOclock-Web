@@ -1,3 +1,4 @@
+import { effectiveStatus, doctorDisplayName } from './utils/appointments';
 
 import { Patient, Doctor, Appointment, Prescription, MedicineAlert, UserRole, AppointmentStatus } from './types';
 import { downloadPrescriptionPDF as generatePDF, PrescriptionData } from './pdf/prescriptions';
@@ -409,112 +410,41 @@ export const bookAppointment = async (
   patientName: string,
   patientPhone: string,
   options?: {
+    requestId?: string;
+    familyMemberName?: string;
     preferredSerial?: number;  // For time-slot booking — book a specific serial
     chiefComplaint?: string;
     visitType?: string;
   }
 ) => {
-  console.log('[DEBUG] bookAppointment: Starting booking flow...', { doctorId, hospitalId, date, patientId });
-
-  try {
-    const appointments = await fetchAppointments({ doctorId, hospitalId, date });
-    const activeApps = appointments.filter(a => a.status !== 'cancelled');
-    console.log(`[DEBUG] bookAppointment: Found ${activeApps.length} active appointments for this slot.`);
-
-    // 1. Fetch Queue Session for Capacity Guard (New Reservation System)
-    const session = await fetchQueueSession(doctorId, hospitalId, date);
-    const reservedCount = session.reservedSlotsCount;
-
-    // 2. Fetch Chamber for Max Capacity
-    const chambers = await fetchDoctorChambers(doctorId);
-    const chamber = chambers.find(c => c.id === hospitalId);
-    const maxCapacity = chamber?.dailyBookingLimit || 30;
-    const availableCapacity = maxCapacity - reservedCount;
-
-    if (activeApps.length >= availableCapacity) {
-      throw new Error(`Booking limit reached. ${reservedCount} slots are reserved for manual registry.`);
-    }
-
-    const takenSerials = new Set(activeApps.map(a => Number(a.serialNumber)));
-
-    // If a specific time slot serial is requested, validate and use it
-    let nextSerial: number;
-    if (options?.preferredSerial && options.preferredSerial > reservedCount) {
-      if (takenSerials.has(options.preferredSerial)) {
-        throw new Error('That time slot was just taken. Please select another slot.');
-      }
-      if (options.preferredSerial > maxCapacity) {
-        throw new Error('Invalid time slot selected.');
-      }
-      nextSerial = options.preferredSerial;
-    } else {
-      // Gap-filling logic: Public pool range starts AFTER the reserved slots [reservedCount + 1, maxCapacity]
-      nextSerial = reservedCount + 1;
-      while (takenSerials.has(nextSerial) && nextSerial <= maxCapacity) {
-        nextSerial++;
-      }
-      if (nextSerial > maxCapacity) {
-        throw new Error(`Booking limit reached (${maxCapacity} slots). No available serials found in the public pool.`);
-      }
-    }
-
-    console.log(`[DEBUG] bookAppointment: Calculated serial: ${nextSerial}`);
-
-    const newApp: Appointment = {
-      id: crypto.randomUUID(),
-      doctorId,
-      doctorName,
-      hospitalId,
-      hospitalName: chamberName,
-      chamberName,
-      chamberLocation,
-      patientId,
-      patientName,
-      patientPhone,
-      date,
-      time,
-      status: 'waiting',
-      serialNumber: nextSerial,
-      fee,
-      isReserved: false,
-      isVisibleToPatient: true,
-      category: 'normal',
-      cancelledAt: null,
-      completedAt: null,
-      arrivalTime: null,
-      consultationStartTime: null,
-      consultationEndTime: null,
-      ...(options?.chiefComplaint && { chiefComplaint: options.chiefComplaint }),
-      ...(options?.visitType && { visitType: options.visitType }),
-    } as any;
-
-    console.log('[DEBUG] bookAppointment: Upserting appointment...', newApp.id);
-    await upsertAppointment(newApp);
-    console.log('[DEBUG] bookAppointment: Success!');
-    return newApp;
-  } catch (err: any) {
-    console.error('[DEBUG] bookAppointment: Failed to book:', err.message);
-    throw err;
+  const { data, error } = await supabase.rpc('book_appointment', {
+    p_chamber_id: hospitalId, p_date: date, p_request_id: options?.requestId || crypto.randomUUID(),
+    p_family_name: options?.familyMemberName || null, p_complaint: options?.chiefComplaint || null,
+    p_visit_type: options?.visitType || null, p_preferred_serial: options?.preferredSerial || null,
+  });
+  if (error) {
+    const safeMessages = ['You already have an active booking with this doctor on this date', 'Booking limit reached', 'That time slot is no longer available', 'No schedule for this date', 'This chamber session has ended', 'Select a valid appointment date'];
+    throw new Error(safeMessages.find(message => error.message.includes(message)) || 'Booking could not be confirmed. Please refresh your appointments before retrying.');
   }
+  if (!data?.id) throw new Error('Booking could not be confirmed. Please check My Appointments.');
+  return mapAppointment(data);
 };
 
-export const cancelAppointment = async (appointmentId: string, cancelledBy: "patient" | "doctor") => {
-  try {
-    const { error } = await supabase
-      .from('appointments')
-      .update({
-        status: 'cancelled',
-        cancelled_at: new Date().toISOString(),
-        cancelled_by: cancelledBy
-      })
-      .eq('id', appointmentId);
-
-    if (error) throw error;
-  } catch (err) {
-    console.error('Error cancelling appointment in Supabase:', err);
-    throw err;
-  }
+export const cancelAppointment = async (appointmentId: string, _cancelledBy: 'patient' | 'doctor') => {
+  const { error } = await supabase.rpc('cancel_appointment', { p_id: appointmentId });
+  if (error) throw new Error('This appointment could not be cancelled. Refresh and try again.');
 };
+
+export async function fetchQueueSnapshot(appointmentId: string): Promise<Appointment[]> {
+  const { data, error } = await supabase.rpc('queue_snapshot', { p_appointment_id: appointmentId });
+  if (error) throw new Error('Queue could not be refreshed.');
+  return data || [];
+}
+export async function fetchBookingAvailability(chamberId: string, date: string): Promise<{takenSerials: number[]; count: number}> {
+  const {data,error} = await supabase.rpc('booking_availability', {p_chamber_id: chamberId, p_date: date});
+  if(error) throw new Error('Availability could not be loaded.');
+  return data;
+}
 
 
 // --- Appointment Search & Filter ---
@@ -628,7 +558,7 @@ export async function fetchDoctorChambers(doctorId: string): Promise<PracticeCha
         scheduleDays: schedule.map(s => s.day),
         dailyBookingLimit: c.daily_booking_limit || 30,
         linkedHospitalId: c.linked_hospital_id || undefined,
-        consultationDurationMinutes: c.consultation_duration_minutes || 0,
+        consultationDurationMinutes: c.consultation_duration_minutes || 15,
       };
     });
   } catch (error) {
@@ -730,8 +660,8 @@ export async function fetchDoctors(): Promise<Doctor[]> {
     console.log('[DEBUG] fetchDoctors: Fetching profiles with role DOCTOR strictly using supabase-js...');
 
     const { data: doctorsData, error } = await supabase
-      .from('profiles')
-      .select('*, chambers!doctor_id(*)')
+      .from('public_doctors')
+      .select('*')
       .eq('role', 'DOCTOR')
       .eq('registration_status', 'approved');
 
@@ -742,13 +672,18 @@ export async function fetchDoctors(): Promise<Doctor[]> {
 
     console.log(`[DEBUG] fetchDoctors: Success. Received ${doctorsData?.length || 0} profiles.`);
 
+    const {data: directoryChambers, error: chamberError} = await supabase.from('chambers').select('id,doctor_id,hospital_name,address,consultation_fee').in('doctor_id', (doctorsData || []).map(d => d.id));
+    if(chamberError) throw chamberError;
     return (doctorsData || []).map((d: any) => ({
       ...d,
       id: d.id,
       name: d.full_name,
       imageUrl: d.image_url,
       image: d.image_url,
-      chambers: (d.chambers || []).map((c: any) => ({
+      experienceYears: Number(d.experience_years) || 0,
+      totalPatients: Number(d.total_patients) || 0,
+      bmdcNumber: d.bmdc_number,
+      chambers: (directoryChambers || []).filter(c => c.doctor_id === d.id).map((c: any) => ({
         id: c.id,
         name: c.hospital_name,
         address: c.address,
@@ -775,35 +710,8 @@ export function addDoctorChamber() { }
 
 // --- Supabase Appointments ---
 
-export async function fetchAppointments(filters?: { id?: string; doctorId?: string; hospitalId?: string; date?: string; patientId?: string }): Promise<Appointment[]> {
-  try {
-    console.log('[DEBUG] fetchAppointments: Fetching with supabase-js client...', filters);
-    let query = supabase.from('appointments').select('*');
-
-    if (filters?.id) query = query.eq('id', filters.id);
-    if (filters?.doctorId) query = query.eq('doctor_id', filters.doctorId);
-    if (filters?.hospitalId) query = query.eq('hospital_id', filters.hospitalId);
-    if (filters?.date) query = query.eq('appointment_date', filters.date);
-
-    if (filters?.patientId) {
-      if (filters.patientId.includes('-')) {
-        // Broad match for family members if patientId looks like a phone/prefix
-        const phone = filters.patientId.split('-')[1] || filters.patientId;
-        query = query.or(`patient_id.eq.${filters.patientId},patient_id.ilike.family-${phone}%`);
-      } else {
-        // Phone number case
-        query = query.or(`patient_id.eq.${filters.patientId},patient_id.ilike.family-${filters.patientId}%`);
-      }
-    }
-
-    const { data, error } = await query.order('serial_number', { ascending: true });
-
-    if (error) {
-      console.error('[CRITICAL] fetchAppointments: Supabase Query Error:', error.message);
-      throw error;
-    }
-
-    return (data || []).map(row => ({
+export function mapAppointment(row: any): Appointment {
+  return {
       id: row.id,
       patientId: row.patient_id,
       patientName: row.patient_name,
@@ -817,23 +725,48 @@ export async function fetchAppointments(filters?: { id?: string; doctorId?: stri
       fee: row.fee,
       date: row.appointment_date,
       time: row.appointment_time,
-      status: row.status,
+      status: effectiveStatus(row.status, row.appointment_date),
+      paymentStatus: row.payment_status || 'unpaid',
       serialNumber: row.serial_number,
       isReserved: row.is_reserved,
       isVisibleToPatient: row.is_visible_to_patient,
       category: row.category,
       hasPrescription: row.has_prescription,
-      prescription_id: row.prescription_id,
+      prescriptionId: row.prescription_id,
+      patientAge: row.patient_age,
+      patientGender: row.patient_gender,
       cancelledAt: row.cancelled_at ? new Date(row.cancelled_at).getTime() : null,
       completedAt: row.completed_at ? new Date(row.completed_at).getTime() : null,
       arrivalTime: row.arrival_time ? new Date(row.arrival_time).getTime() : null,
       consultationStartTime: row.consultation_start_time ? new Date(row.consultation_start_time).getTime() : null,
       consultationEndTime: row.consultation_end_time ? new Date(row.consultation_end_time).getTime() : null,
       cancelledBy: row.cancelled_by
-    }));
+  };
+}
+
+export async function fetchAppointments(filters?: { id?: string; doctorId?: string; hospitalId?: string; date?: string; patientId?: string }): Promise<Appointment[]> {
+  try {
+    console.log('[DEBUG] fetchAppointments: Fetching with supabase-js client...', filters);
+    let query = supabase.from('appointments').select('*');
+
+    if (filters?.id) query = query.eq('id', filters.id);
+    if (filters?.doctorId) query = query.eq('doctor_id', filters.doctorId);
+    if (filters?.hospitalId) query = query.eq('hospital_id', filters.hospitalId);
+    if (filters?.date) query = query.eq('appointment_date', filters.date);
+
+    if (filters?.patientId) query = query.eq('patient_id', filters.patientId);
+
+    const { data, error } = await query.order('serial_number', { ascending: true });
+
+    if (error) {
+      console.error('[CRITICAL] fetchAppointments: Supabase Query Error:', error.message);
+      throw error;
+    }
+
+    return (data || []).map(mapAppointment);
   } catch (err) {
     console.error('[CRITICAL] fetchAppointments: Fetch failed.', err);
-    return [];
+    throw new Error('Appointments could not be refreshed. Please retry.');
   }
 }
 
@@ -878,11 +811,13 @@ export async function upsertAppointment(app: Appointment): Promise<void> {
   const to = v(app.status);
 
   const allowedTransitions: Record<AppointmentStatus, AppointmentStatus[]> = {
-    'waiting': ['consulting', 'cancelled', 'late'],
-    'late': ['consulting', 'cancelled'],
+    'waiting': ['consulting', 'cancelled', 'late', 'no_show', 'expired'],
+    'late': ['waiting', 'consulting', 'cancelled', 'no_show', 'expired'],
     'consulting': ['completed'],
     'completed': [],
-    'cancelled': []
+    'cancelled': [],
+    'expired': [],
+    'no_show': []
   };
 
   if (current && from !== to && !allowedTransitions[from].includes(to)) {
@@ -1134,14 +1069,16 @@ export async function downloadPrescriptionPDF(prescriptionId: string): Promise<v
     }
 
     // 2. Fetch medicines for this prescription
-    const { data: meds } = await supabase
+    const { data: meds, error: medicinesError } = await supabase
       .from('prescription_medicines')
       .select('*')
       .eq('prescription_id', prescriptionId);
 
+    if (medicinesError) throw new Error('Prescription medicines could not be loaded. Please retry.');
+
     // 3. Fetch doctor profile
     const { data: doctor } = rx.doctor_id
-      ? await supabase.from('profiles').select('full_name, degrees, specialty, bmdc_number, phone').eq('id', rx.doctor_id).single()
+      ? await supabase.from('public_doctors').select('full_name, degrees, specialty, bmdc_number').eq('id', rx.doctor_id).single()
       : { data: null };
 
     // 4. Fetch chamber (hospital) info
@@ -1161,7 +1098,7 @@ export async function downloadPrescriptionPDF(prescriptionId: string): Promise<v
       doctorDegrees:   doctor?.degrees      || '',
       doctorSpecialty: doctor?.specialty    || '',
       doctorBmdc:      doctor?.bmdc_number  || '',
-      doctorPhone:     doctor?.phone,
+      doctorPhone:     '',
       hospitalName:    chamber?.hospital_name || '',
       hospitalAddress: chamber?.address      || '',
       patientName,
@@ -1180,7 +1117,7 @@ export async function downloadPrescriptionPDF(prescriptionId: string): Promise<v
     };
 
     // 7. Generate and download the PDF using the local jsPDF library
-    generatePDF(pdfData, 'modern', `Rx_${patientName.replace(/\s+/g, '_')}_${rx.date}`);
+    await generatePDF(pdfData, 'modern', `Rx_${patientName.replace(/\s+/g, '_')}_${rx.date}`);
   } catch (err: any) {
     console.error('[CRITICAL] downloadPrescriptionPDF: Download failed.', err);
     throw err;

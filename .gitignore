@@ -38,3 +38,6 @@ android/app/build/
 *.sln
 *.sw?
 build_*.txt
+# Generated QA intermediates
+tmp/
+coverage/

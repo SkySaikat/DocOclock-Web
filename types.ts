@@ -15,7 +15,7 @@ export type RegistrationStatus = 'pending' | 'approved' | 'rejected';
 
 export type Relationship = 'Self' | 'Daughter' | 'Son' | 'Spouse' | 'Parent' | 'Other';
 // Statuses updated for strict queue management
-export type AppointmentStatus = 'waiting' | 'consulting' | 'completed' | 'cancelled' | 'late';
+export type AppointmentStatus = 'waiting' | 'consulting' | 'completed' | 'cancelled' | 'late' | 'expired' | 'no_show';
 export type Gender = 'Male' | 'Female' | 'Other';
 
 export interface AssistantPermissions {
@@ -135,6 +135,7 @@ export interface Appointment {
   chamberName?: string;
   chamberLocation?: string;
   fee?: number;
+  paymentStatus?: 'unpaid' | 'paid';
   date: string;
   time: string;
   status: AppointmentStatus;

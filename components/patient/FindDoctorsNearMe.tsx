@@ -163,7 +163,7 @@ export const FindDoctorsNearMe: React.FC<FindDoctorsNearMeProps> = ({ onSelectDo
                       
                       <div className="flex items-center gap-1 mt-1.5">
                         <Star size={12} className="fill-amber-400 text-amber-400" />
-                        <span className="text-[10px] font-bold text-ink-600">{Number(doctor.rating || 5).toFixed(1)} Rating</span>
+                        <span className="text-[10px] font-bold text-ink-600">{Number(doctor.rating || 0).toFixed(1)} Rating</span>
                       </div>
                     </div>
                   </div>
@@ -179,7 +179,7 @@ export const FindDoctorsNearMe: React.FC<FindDoctorsNearMeProps> = ({ onSelectDo
                       chambers: [],
                       experienceYears: doctor.experience_years || 0,
                       totalPatients: 0,
-                      rating: doctor.rating || 5,
+                      rating: doctor.rating || 0,
                       about: ''
                     })}
                     className="w-full py-2.5 bg-white border border-ink-200 hover:border-medical-300 hover:bg-medical-50 text-ink-700 hover:text-medical-700 text-xs font-bold rounded-ds-sm transition-colors"

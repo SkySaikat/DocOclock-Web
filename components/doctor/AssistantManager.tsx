@@ -1,3 +1,4 @@
+import { PROFILE_FIELDS } from '../../utils/profileFields';
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../supabase';
 import { Shield, Trash2, Pencil, Lock, Phone, User, Check, X } from 'lucide-react';
@@ -32,7 +33,7 @@ export const AssistantManager = () => {
     if (!profile?.id) return;
     const { data, error } = await supabase
       .from('profiles')
-      .select('*')
+      .select(PROFILE_FIELDS)
       .eq('role', 'ASSISTANT')
       .eq('parent_id', profile.id);
     

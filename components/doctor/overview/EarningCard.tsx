@@ -39,14 +39,14 @@ const Row: React.FC<{ label: string; dot: string; title?: string; loading?: bool
  * (Inter 12, -4 % tracking, `#515151` -> neutral-600): Earning (primary dot) and Total (`ink-300` #d9d9d9 dot). The card hugs its content.
  */
 export const EarningCard: React.FC<EarningCardProps> = ({ earned, total, loading, className = '', chipLabel }) => (
-  <section aria-label="Earning" className={`flex flex-col gap-6 rounded-ds-lg bg-white p-4 ${className}`}>
-    <CardHeader title="Earning" chipTone="earning" chipLabel={chipLabel} />
+  <section aria-label="Chamber fees" className={`flex flex-col gap-6 rounded-ds-lg bg-white p-4 ${className}`}>
+    <CardHeader title="Chamber fees" chipTone="earning" chipLabel={chipLabel} />
     <div className="flex w-full flex-col gap-2">
-      <Row label="Earning" dot="bg-primary-500" loading={loading}><Taka amount={earned} /></Row>
+      <Row label="Recorded paid" dot="bg-primary-500" loading={loading}><Taka amount={earned} /></Row>
       <Row
-        label="Total"
+        label="Booked fees (uncollected)"
         dot="bg-ink-300"
-        title="What today's earning will be once every non-cancelled appointment is completed"
+        title="Fees booked today; patients pay at the chamber. Booking does not record payment."
         loading={loading}
       >
         <Taka amount={total} />

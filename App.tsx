@@ -1,3 +1,4 @@
+import { routeRedirect, roleHome, isDoctorProfilePath as matchesDoctorProfile } from './utils/routes';
 import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { Layout } from './components/Layout';
 import { LoginModal } from './components/auth/LoginModal';
@@ -76,6 +77,7 @@ const App: React.FC = () => {
     const handleSessionExpired = () => {
       showToast('Your session has expired. Please log in again.', 'warning', 6000);
       authLogout();
+      window.history.replaceState({}, '', '/');
       setCurrentPath('/');
     };
     window.addEventListener('session-expired', handleSessionExpired);
@@ -85,6 +87,9 @@ const App: React.FC = () => {
   // Handle browser back/forward buttons
   useEffect(() => {
     const handlePopState = () => {
+      setIsLoginModalOpen(false);
+      setSelectedDoctor(null);
+      setActiveAppointmentId(null);
       const path = window.location.pathname;
       setCurrentPath(!path || path === '/index.html' ? '/' : path);
     };
@@ -149,12 +154,12 @@ const App: React.FC = () => {
     navigate(`/doctor/${doctor.id}`);
   };
 
-  const handleLoginSuccess = () => {
+  const handleLoginSuccess = (role: UserRole = UserRole.PATIENT) => {
     setIsLoginModalOpen(false);
     if (pendingAction === 'BOOKING' && currentPath === '/patient/profile') {
       // Logic for after booking login
     } else {
-      navigate('/patient/home');
+      navigate(roleHome(role));
     }
     setPendingAction('NONE');
   };
@@ -173,7 +178,7 @@ const App: React.FC = () => {
     const result = await authLogin(bmdc, password, UserRole.DOCTOR);
 
     if (result.success) {
-      setCurrentPath('/doctor/dashboard');
+      navigate('/doctor/dashboard');
     } else {
       setLoginError(result.error || 'Invalid BMDC Number or Password.');
     }
@@ -203,7 +208,26 @@ const App: React.FC = () => {
     navigate('/doctor/serial-manager');
   };
 
+  const redirect = !authLoading ? routeRedirect(currentPath, authRole) : null;
+  useEffect(() => {
+    if (!redirect) return;
+    window.history.replaceState({}, '', redirect);
+    setCurrentPath(redirect);
+    setSelectedDoctor(null);
+    setIsLoginModalOpen(redirect === '/login');
+    showToast(authRole ? 'You have been returned to your own dashboard.' : 'Please sign in to access this page.', 'info');
+  }, [redirect, authRole]);
+
+  useEffect(() => {
+    if (!authLoading && profile && currentPath === '/') {
+      const home = roleHome(authRole);
+      window.history.replaceState({}, '', home);
+      setCurrentPath(home);
+    }
+  }, [profile, authRole, authLoading]);
+
   const renderView = () => {
+    if (authLoading || redirect) return <PageLoader />;
     const isPatient = userRole === UserRole.PATIENT;
     const isDoctor = userRole === UserRole.DOCTOR;
     const isSuperAdmin = userRole === UserRole.SUPER_ADMIN;
@@ -292,10 +316,11 @@ const App: React.FC = () => {
       );
     }
 
-    const isDoctorProfilePath = currentPath.startsWith('/doctor/');
+    const isDoctorProfilePath = matchesDoctorProfile(currentPath);
     const doctorIdFromPath = isDoctorProfilePath ? currentPath.split('/doctor/')[1] : null;
 
     switch (true) {
+      case currentPath === '/login':
       case currentPath === '/':
       case currentPath === '/patient/home':
         return <Home onNavigate={navigate} onSelectDoctor={handleSelectDoctor} userRole={userRole} focusSearchTrigger={focusSearchTrigger} onLoginClick={() => openLoginModal(UserRole.PATIENT)} onRegisterClick={openRegisterModal} />;
@@ -308,7 +333,7 @@ const App: React.FC = () => {
       case currentPath === '/patient/profile':
       case isDoctorProfilePath:
         return (selectedDoctor || doctorIdFromPath) ? (
-          <DoctorProfile 
+          <DoctorProfile key={currentPath}
             doctor={selectedDoctor!} 
             doctorId={doctorIdFromPath || undefined}
             onBack={() => navigate('/patient/home')} 
