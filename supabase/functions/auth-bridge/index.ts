@@ -22,9 +22,16 @@ Deno.serve(async req => {
     const action=String(input.action || 'login');
     const identifier=String(input.identifier || '').trim().toLowerCase();
     const ip=(req.headers.get('x-forwarded-for') || 'unknown').split(',')[0];
-    for (const [key,limit] of [[`ip:${ip}`,60],[`account:${identifier || action}`,10]] as const) {
+    for (const [key,limit] of [[`ip:${ip}`,60],[`account:${identifier || `${action}:${ip}`}`,10]] as const) {
       const {data,error}=await admin.rpc('consume_auth_attempt',{p_key:await digest(key),p_limit:limit,p_window_seconds:900});
       if(error || !data) return reply({error:'Too many attempts. Please wait 15 minutes before retrying.'},429);
+    }
+    if(action==='contact') {
+      const name=String(input.name || '').trim(), email=String(input.email || '').trim(), message=String(input.message || '').trim();
+      if(name.length<2 || name.length>120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length>254 || message.length<10 || message.length>5000) return reply({error:'Check your name, email and message (10–5000 characters).'},400);
+      const {error}=await admin.from('contact_messages').insert({name,email,message});
+      if(error) return reply({error:'Message could not be saved. Please retry.'},503);
+      return reply({success:true});
     }
     if(action==='recovery') {
       // Response never reveals account existence; Supabase delivers the email.

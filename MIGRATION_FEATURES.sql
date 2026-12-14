@@ -1,3 +1,5 @@
+-- ARCHIVED: schema reference only. Use versioned supabase/migrations and docs/SECURITY-AND-RELEASE.md.
+DO $$ BEGIN RAISE EXCEPTION 'Archived unsafe setup script. Do not run on a live project; use versioned migrations.'; END $$;
 -- ============================================================
 -- DocOclock Feature Migration
 -- Run this in Supabase SQL Editor after MIGRATION_HOSPITAL_HIERARCHY.sql

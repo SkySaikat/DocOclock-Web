@@ -23,6 +23,7 @@ interface AppointmentCardProps {
     onAction?: () => void;
     onTrack?: () => void;
     onReview?: () => void;
+    onReschedule?: () => void;
 }
 
 const ICON = '/assets/figma/patient-live-appts/';
@@ -61,7 +62,7 @@ export const AppointmentCard: React.FC<AppointmentCardProps> = ({
     appointment,
     onAction,
     onTrack,
-    onReview
+    onReview, onReschedule
 }) => {
     const isUpcoming = appointment.status === 'waiting' || appointment.status === 'consulting';
     const serial = appointment.serialNumber != null ? `#${appointment.serialNumber.toString().padStart(2, '0')}` : 'N/A';
@@ -131,13 +132,14 @@ export const AppointmentCard: React.FC<AppointmentCardProps> = ({
                     </>
                 )}
 
-                {onAction && appointment.status !== 'cancelled' && appointment.status !== 'completed' && (
+                {onReschedule && ['waiting','late'].includes(appointment.status) && <button type="button" onClick={onReschedule} className={`${PILL} flex-1 bg-primary-50 text-primary-700`}>Reschedule</button>}
+                {onAction && ['waiting','late'].includes(appointment.status) && (
                     <button
                         type="button"
                         onClick={onAction}
                         className={`${PILL} flex-1 border border-ink-100 bg-white font-semibold ${appointment.status === 'waiting' ? 'text-[#ed7272] hover:bg-[#fdecec]' : 'text-content-secondary'}`}
                     >
-                        {appointment.status === 'waiting' ? 'Cancel' : 'Action'}
+                        Cancel
                     </button>
                 )}
 

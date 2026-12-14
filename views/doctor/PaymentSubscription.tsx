@@ -24,7 +24,7 @@ export const PaymentSubscription: React.FC<{ onNavigate?: (path: string) => void
       const lastMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
       const lastMonthKey = monthKey(lastMonthDate);
 
-      const completed = appointments.filter(a => a.status === 'completed');
+      const completed = appointments.filter(a => a.paymentStatus === 'paid');
       const allTime = completed.reduce((sum, a) => sum + (a.fee || 0), 0);
       const thisMonth = completed.filter(a => monthKey(new Date(a.date)) === thisMonthKey).reduce((sum, a) => sum + (a.fee || 0), 0);
       const lastMonth = completed.filter(a => monthKey(new Date(a.date)) === lastMonthKey).reduce((sum, a) => sum + (a.fee || 0), 0);
@@ -50,7 +50,7 @@ export const PaymentSubscription: React.FC<{ onNavigate?: (path: string) => void
 
          <div>
             <h1 className="font-display text-2xl font-bold text-ink-800">Payment &amp; Subscription</h1>
-            <p className="text-ink-500 text-sm mt-1">Your earnings summary — Dococlock doesn't process payments directly yet, so figures below are computed from completed appointment fees.</p>
+            <p className="text-ink-500 text-sm mt-1">Recorded chamber payments. Booking or completing an appointment does not mark its fee as paid.</p>
          </div>
 
          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -76,12 +76,12 @@ export const PaymentSubscription: React.FC<{ onNavigate?: (path: string) => void
                <p className="font-stat text-4xl font-medium text-ink-800 tracking-tight">
                   {isLoading ? <span className="inline-block w-24 h-9 bg-slate-50 animate-pulse rounded-lg" /> : `৳${stats.lastMonth.toLocaleString()}`}
                </p>
-               <p className="text-xs text-ink-400 font-medium mt-2">{stats.completedCount} completed visits all-time</p>
+               <p className="text-xs text-ink-400 font-medium mt-2">{stats.completedCount} recorded payments all-time</p>
             </div>
 
             <div className="bg-gradient-to-br from-secondary-900 to-secondary-700 rounded-[32px] shadow-ds-soft p-6 text-white">
                <div className="flex items-center gap-2 text-medical-300 text-xs font-bold uppercase tracking-widest mb-2">
-                  <Banknote size={14} /> All-Time Earnings
+                  <Banknote size={14} /> All-Time Recorded Payments
                </div>
                <p className="font-stat text-4xl font-medium tracking-tight">
                   {isLoading ? <span className="inline-block w-24 h-9 bg-white/10 animate-pulse rounded-lg" /> : `৳${stats.allTime.toLocaleString()}`}
@@ -127,7 +127,7 @@ export const PaymentSubscription: React.FC<{ onNavigate?: (path: string) => void
                   </div>
                </div>
                <p className="text-[11px] text-ink-400 leading-relaxed pt-1">
-                  Dococlock doesn't collect payments on your behalf — patients pay at your chamber. This page is a read-only summary of what you've earned through completed visits booked via the platform.
+                  Dococlock doesn't collect payments on your behalf — patients pay at your chamber. This page summarizes payments marked as received by your clinic.
                </p>
             </div>
          </div>

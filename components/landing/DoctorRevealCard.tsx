@@ -46,16 +46,17 @@ export const DoctorRevealCard: React.FC<DoctorRevealCardProps> = ({
    className = '',
 }) => {
    const safeSpecialty = specialty || '';
-   const qualification = degrees || `MBBS, FCPS(${safeSpecialty.toUpperCase()})`;
+   const qualification = degrees || 'Qualifications not supplied';
    const patients = totalPatients && totalPatients > 0 ? formatPatients(totalPatients) : '0';
    const years = experience && Number(experience) > 0 ? String(experience) : '0';
 
+   const [imageFailed, setImageFailed] = React.useState(false);
    return (
       <div className={`dcf font-display ${className}`} onClick={onClick}>
          <div className="dcf__card">
             <div className="dcf__media">
-               {image ? (
-                  <img src={image} alt={name} draggable={false} className="absolute inset-0 h-full w-full object-cover object-top" />
+               {image && !imageFailed ? (
+                  <img src={image} onError={() => setImageFailed(true)} alt={name} draggable={false} className="absolute inset-0 h-full w-full object-cover object-top" />
                ) : (
                   <div className="absolute inset-0 flex items-center justify-center font-display text-5xl font-bold text-primary-300">
                      {(name || '?').charAt(0)}

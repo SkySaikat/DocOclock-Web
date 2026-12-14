@@ -1,3 +1,4 @@
+import {useDialogFocus} from '../../hooks/useDialogFocus';
 import React, { useState } from 'react';
 import { GlassCard } from '../ui/GlassCard';
 import { Button } from '../ui/Button';
@@ -16,6 +17,7 @@ interface LoginModalProps {
 }
 
 export const LoginModal: React.FC<LoginModalProps> = ({ onClose, onLoginSuccess, onDoctorLoginClick, initialMode = 'login' }) => {
+  const dialogRef=useDialogFocus(true,onClose);
   const { login, signup, setProfile, setUserRole } = useAuth();
   const { signInWithGoogle, findOrCreateGooglePatient, isConfigured: googleConfigured } = useGoogleAuth();
   const [mode, setMode] = useState<'login' | 'signup' | 'assistant-login'>(initialMode);
@@ -176,10 +178,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onClose, onLoginSuccess,
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 md:p-6 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-300">
-      <div className="w-full max-w-[400px] max-h-[calc(100vh-2rem)] bg-white rounded-ds-xl shadow-2xl relative flex flex-col animate-in zoom-in-95 duration-300">
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Sign in or register" className="w-full max-w-[400px] max-h-[calc(100vh-2rem)] bg-white rounded-ds-xl shadow-2xl relative flex flex-col animate-in zoom-in-95 duration-300">
 
         {/* Close Button */}
         <button
+          aria-label="Close sign-in"
           onClick={onClose}
           className="absolute top-5 right-5 text-slate-400 hover:text-slate-600 z-50 p-2 bg-white/80 backdrop-blur-md rounded-xl shadow-sm border border-slate-100 transition-all hover:scale-110 active:scale-95"
         >
@@ -325,6 +328,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onClose, onLoginSuccess,
                         autoFocus
                       />
                     </div>
+                    <a href="/forgot-password" className="block mt-3 underline text-primary-700">Forgot password?</a>
                     <p className="text-[11px] text-slate-400 mt-3 font-bold flex items-center gap-1">
                       Email: <span className="text-medical-600 font-black tracking-tight">{loginEmail}</span> • <button type="button" onClick={() => setStep('email')} className="text-medical-600 hover:underline">Change</button>
                     </p>

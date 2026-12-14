@@ -1,3 +1,5 @@
+-- ARCHIVED: schema reference only. Use versioned supabase/migrations and docs/SECURITY-AND-RELEASE.md.
+DO $$ BEGIN RAISE EXCEPTION 'Archived unsafe setup script. Do not run on a live project; use versioned migrations.'; END $$;
 -- ============================================================
 -- Email OTP hardening — run this once in the Supabase SQL editor,
 -- AFTER deploying the `send-otp` Edge Function and confirming

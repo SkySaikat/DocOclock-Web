@@ -74,7 +74,7 @@ export const DoctorPracticeSettings: React.FC<{ onNavigate?: (path: string) => v
         address: '',
         feeNormal: 500,
         feeReport: 300,
-        consultationDurationMinutes: 0,
+        consultationDurationMinutes: 15,
     });
 
     // Hospital search for linking to registered hospitals
@@ -170,7 +170,7 @@ export const DoctorPracticeSettings: React.FC<{ onNavigate?: (path: string) => v
                 feeReport: formData.feeReport,
                 dailyBookingLimit: settings.dailyBookingLimit,
                 linkedHospitalId: selectedHospitalId,
-                consultationDurationMinutes: formData.consultationDurationMinutes || 0,
+                consultationDurationMinutes: formData.consultationDurationMinutes || 15,
             };
 
             await saveChamberWithSchedules(doctorId, chamberToSave);
@@ -190,7 +190,7 @@ export const DoctorPracticeSettings: React.FC<{ onNavigate?: (path: string) => v
             address: chamber.address,
             feeNormal: chamber.feeNormal,
             feeReport: chamber.feeReport,
-            consultationDurationMinutes: chamber.consultationDurationMinutes || 0,
+            consultationDurationMinutes: chamber.consultationDurationMinutes || 15,
         });
         setSelectedHospitalId(chamber.linkedHospitalId);
         setHospitalSearchQuery(chamber.linkedHospitalId ? chamber.hospitalName : '');
@@ -234,7 +234,7 @@ export const DoctorPracticeSettings: React.FC<{ onNavigate?: (path: string) => v
     const resetForm = () => {
         setShowAddForm(false);
         setEditingChamberId(null);
-        setFormData({ hospitalName: '', address: '', feeNormal: 500, feeReport: 300, consultationDurationMinutes: 0 });
+        setFormData({ hospitalName: '', address: '', feeNormal: 500, feeReport: 300, consultationDurationMinutes: 15 });
         setSelectedHospitalId(undefined);
         setHospitalSearchQuery('');
         setHospitalSearchResults([]);
@@ -503,17 +503,17 @@ export const DoctorPracticeSettings: React.FC<{ onNavigate?: (path: string) => v
                                 <div className="flex items-center gap-3">
                                     <input
                                         type="number"
-                                        min={0}
+                                        min={1}
                                         max={120}
                                         step={5}
                                         value={formData.consultationDurationMinutes}
-                                        onChange={(e) => setFormData({ ...formData, consultationDurationMinutes: parseInt(e.target.value) || 0 })}
+                                        onChange={(e) => setFormData({ ...formData, consultationDurationMinutes: parseInt(e.target.value) || 15 })}
                                         className="w-32 h-[46px] rounded-2xl bg-ink-50 px-4 font-display text-ds-body text-content-primary outline-none placeholder:text-content-tertiary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500"
                                     />
                                     <div className="text-ds-small">
                                         {formData.consultationDurationMinutes > 0
                                             ? <span className="text-primary-600">Patients will see time slots ({formData.consultationDurationMinutes} min each)</span>
-                                            : <span className="text-content-tertiary">Set to 0 to use serial numbers only (no time slots)</span>
+                                            : <span className="text-content-tertiary">Default estimate: 15 minutes per patient</span>
                                         }
                                     </div>
                                 </div>
@@ -572,7 +572,7 @@ export const DoctorPracticeSettings: React.FC<{ onNavigate?: (path: string) => v
                                                             value={scheduleState[day].dailyLimit}
                                                             onChange={(e) => setScheduleState({
                                                                 ...scheduleState,
-                                                                [day]: { ...scheduleState[day], dailyLimit: parseInt(e.target.value) || 0 }
+                                                                [day]: { ...scheduleState[day], dailyLimit: parseInt(e.target.value) || 15 }
                                                             })}
                                                             className="h-9 w-full rounded-xl bg-white px-2 text-ds-body text-content-primary outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500"
                                                         />

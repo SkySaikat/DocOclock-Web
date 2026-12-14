@@ -1,12 +1,13 @@
-import { consultationMinutes, doctorDisplayName } from '../../utils/appointments';
+import { consultationMinutes, doctorDisplayName, queueEstimate } from '../../utils/appointments';
 import React, { useState, useEffect, useRef } from 'react';
 import { Doctor, Chamber, UserRole, Relationship, Appointment } from '../../types';
 import { Button } from '../../components/ui/Button';
 import { MapPin, Clock, Calendar, CalendarDays, ArrowLeft, ArrowRight, Star, GraduationCap, AlertCircle, CheckCircle, X, ChevronRight, Briefcase, Award, Users, Send, Loader2, ShieldCheck, Zap } from 'lucide-react';
-import { getCurrentSession, bookAppointment, fetchDoctorReviews, submitDoctorReview, createNotification } from '../../storage';
+import { getCurrentSession, fetchQueueSnapshot, fetchQueueSession, bookAppointment, fetchDoctorReviews, submitDoctorReview, createNotification } from '../../storage';
 import { ChamberCard } from '../../components/ui/ChamberCard';
 import { validateBooking } from '../../utils/bookingUtils';
 import { getLocalISODate, getWeekdayNumber } from '../../utils/date';
+import {useDialogFocus} from '../../hooks/useDialogFocus';
 import { useGoogleCalendar } from '../../hooks/useGoogleCalendar';
 
 interface DoctorProfileProps {
@@ -25,6 +26,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
   const [activeTab, setActiveTab] = useState<'About' | 'Availability' | 'Experience' | 'Education' | 'Reviews'>('About');
   const { autoSync, isConnected: calConnected } = useGoogleCalendar();
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
+  const bookingDialogRef=useDialogFocus(isBookingModalOpen,()=>setIsBookingModalOpen(false));
   const [confirmedApp, setConfirmedApp] = useState<Appointment | null>(null);
   const [bookingStep, setBookingStep] = useState(1);
 
@@ -48,7 +50,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
           .single();
         
         if (error) throw error;
-        if (data) setDoctor({ ...data, name: (data as any).full_name || (data as any).name || '' } as any);
+        if (data) setDoctor({ ...data, name:data.full_name || '', experienceYears:data.experience_years || 0, totalPatients:data.total_patients || 0, imageUrl:data.image_url, bmdcNumber:data.bmdc_number } as any);
       } catch (err) {
         setProfileError(true);
       }
@@ -73,6 +75,10 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
     loadChambers();
   }, [doctor?.id]);
 
+  useEffect(()=>{
+    if(profileError){document.querySelector('meta[name="robots"]')?.setAttribute('content','noindex,follow');return;}
+    if(doctor){document.title=`${doctorDisplayName(doctor.name)} | DocOclock`;document.querySelector('meta[property="og:title"]')?.setAttribute('content',document.title);}
+  },[doctor,profileError]);
   const [selectedDate, setSelectedDate] = useState(getLocalISODate());
   const [availableChambers, setAvailableChambers] = useState<Chamber[]>([]);
   const [selectedChamber, setSelectedChamber] = useState<Chamber | null>(null);
@@ -134,6 +140,16 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
     setSelectedTimeSlot(null);
   }, [selectedChamber?.id, selectedDate]);
 
+  const [confirmationEstimate,setConfirmationEstimate]=useState<ReturnType<typeof queueEstimate>>(null);
+  useEffect(()=>{
+    let active=true;setConfirmationEstimate(null);
+    if(confirmedApp && confirmedApp.date===getLocalISODate()) {
+      Promise.all([fetchQueueSnapshot(confirmedApp.id),fetchQueueSession(confirmedApp.doctorId,confirmedApp.hospitalId,confirmedApp.date)]).then(([queue,session])=>{
+        if(active) setConfirmationEstimate(queueEstimate({appointment:confirmedApp,queue,duration:consultationMinutes(selectedChamber?.consultationDurationMinutes),delayMinutes:session.meta.delayMinutes,delayStartedAt:session.meta.delayStartedAt,paused:['BREAK','DELAYED'].includes(session.meta.status)}));
+      }).catch(()=>{});
+    }
+    return ()=>{active=false;};
+  },[confirmedApp?.id]);
   const handleBookClick = () => {
     if (userRole === UserRole.PATIENT) {
       bookingRequestId.current = crypto.randomUUID();
@@ -557,7 +573,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
       {/* BOOKING MODAL — 4-step wizard matching Figma "Get an Appointment" stepper */}
       {isBookingModalOpen && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-          <div className="w-full max-w-[560px] bg-[#fdfdfd] p-0 overflow-hidden relative max-h-[90vh] overflow-y-auto rounded-[20px] shadow-[0px_-4px_24px_0px_rgba(0,0,0,0.08)] animate-fade-in-up">
+          <div ref={bookingDialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Book appointment" className="w-full max-w-[560px] bg-[#fdfdfd] p-0 overflow-hidden relative max-h-[90vh] overflow-y-auto rounded-[20px] shadow-[0px_-4px_24px_0px_rgba(0,0,0,0.08)] animate-fade-in-up">
             {confirmedApp ? (
               <div className="p-10 text-center animate-fade-in">
                 <div className="w-24 h-24 bg-emerald-50 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-8 shadow-inner">
@@ -575,7 +591,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                   <div><dt className="font-semibold">Date and chamber time</dt><dd>{confirmedApp.date} · {confirmedApp.time}</dd></div>
                   <div><dt className="font-semibold">Chamber</dt><dd>{confirmedApp.hospitalName} · {confirmedApp.chamberLocation}</dd></div>
                   <div><dt className="font-semibold">Payment</dt><dd>৳{confirmedApp.fee} payable at the chamber. No online payment has been collected.</dd></div>
-                  <div><dt className="font-semibold">Queue estimate</dt><dd>Open Track Serial on your appointment date for the latest people-ahead count and estimated start. Please allow 15 minutes to arrive.</dd></div>
+                  <div><dt className="font-semibold">Queue estimate</dt><dd>{confirmationEstimate ? `${confirmationEstimate.patientsAhead} people ahead · estimated start ${confirmationEstimate.estimatedTime.toLocaleTimeString('en-BD',{timeZone:'Asia/Dhaka',hour:'numeric',minute:'2-digit'})}. Times may change.` : 'Live estimates become available on your appointment date.'} Open Track Serial for updates; allow 15 minutes to arrive.</dd></div>
                 </dl>
                 <p className="text-sm mb-4">Your confirmation is saved in My Appointments. Email and SMS delivery are not guaranteed.</p>
                 <Button fullWidth className="h-14 text-sm font-black uppercase tracking-widest" onClick={finishAndGoToAppointments}>View My Schedule</Button>

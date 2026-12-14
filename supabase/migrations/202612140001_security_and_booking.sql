@@ -7,6 +7,12 @@ grant usage on schema private to authenticated, anon, service_role;
 create table if not exists private.policy_backup_20261214 as select * from pg_policies where schemaname in ('public','storage');
 revoke all on private.policy_backup_20261214 from public, anon, authenticated;
 
+create table if not exists private.appointment_backup_20261214 as select * from public.appointments;
+create table if not exists private.bucket_backup_20261214 as select id,public from storage.buckets;
+revoke all on private.appointment_backup_20261214,private.bucket_backup_20261214 from public,anon,authenticated;
+alter table public.profiles add column if not exists parent_id uuid references public.profiles(id);
+alter table public.profiles add column if not exists permissions jsonb default '{}';
+alter table public.profiles add column if not exists id_photo_url text;
 alter table public.profiles add column if not exists auth_user_id uuid unique references auth.users(id);
 alter table public.chambers add column if not exists consultation_duration_minutes integer not null default 15;
 alter table public.appointments add column if not exists booking_owner_id uuid references public.profiles(id);
@@ -181,6 +187,10 @@ create or replace function private.guard_appointment() returns trigger language 
 begin
  if new.payment_status not in ('paid','unpaid') or new.status not in ('waiting','late','consulting','completed','cancelled','expired','no_show') then raise exception 'Invalid appointment state'; end if;
  if tg_op='UPDATE' then
+  if old.is_reserved and old.patient_id='RESERVED' and not new.is_reserved and private.can_manage_doctor(old.doctor_id,'manage_appointments') then
+   -- A clinician may attach a walk-in to an unassigned reserved slot, once.
+   old.patient_id=new.patient_id;
+  end if;
   if (new.doctor_id,new.hospital_id,new.appointment_date,new.serial_number,new.patient_id,new.booking_owner_id,new.fee) is distinct from (old.doctor_id,old.hospital_id,old.appointment_date,old.serial_number,old.patient_id,old.booking_owner_id,old.fee) then raise exception 'Booking identity is immutable; cancel and rebook'; end if;
   if old.status<>new.status and not (
     (old.status in ('waiting','late') and new.status in ('waiting','late','consulting','cancelled','expired','no_show')) or

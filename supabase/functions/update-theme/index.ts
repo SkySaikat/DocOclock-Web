@@ -36,6 +36,10 @@ serve(async (req: Request) => {
     const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, serviceKey);
 
+    const token = req.headers.get('Authorization')?.replace(/^Bearer /, '');
+    const { data: { user }, error: authError } = await supabase.auth.getUser(token || '');
+    if (authError || !user) return new Response(JSON.stringify({ error: 'Sign-in required' }), { status: 401, headers: corsHeaders });
+
     // Re-verify the caller is an approved Super Admin server-side — never trust
     // a role claim from the client. (This mirrors the role-check depth every
     // other admin action in this app already uses; it is not a full auth
@@ -43,7 +47,7 @@ serve(async (req: Request) => {
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
       .select('id, role, registration_status')
-      .eq('id', profileId)
+      .eq('auth_user_id', user.id)
       .maybeSingle();
 
     if (profileError || !profile || profile.role !== 'SUPER_ADMIN' || profile.registration_status !== 'approved') {
@@ -62,7 +66,7 @@ serve(async (req: Request) => {
         primary_color: primaryColor,
         secondary_color: secondaryColor,
         background_color: backgroundColor,
-        updated_by: profileId,
+        updated_by: profile.id,
         updated_at: new Date().toISOString(),
       })
       .select()
@@ -74,7 +78,7 @@ serve(async (req: Request) => {
       table_name: 'theme_settings',
       record_id: '1',
       action: 'update',
-      changed_by: profileId,
+      changed_by: profile.id,
       old_data: before || null,
       new_data: updated,
     });

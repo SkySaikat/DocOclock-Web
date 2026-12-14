@@ -1,3 +1,4 @@
+import {doctorDisplayName} from '../utils/appointments';
 import React, { useState } from 'react';
 import { Star, X, MessageSquare, ShieldCheck, HeartPulse } from 'lucide-react';
 import { GlassCard } from './ui/GlassCard';
@@ -70,7 +71,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({ isOpen, onClose, onSuc
 
           <div className="space-y-1">
             <h3 className="font-display text-2xl font-black text-ink-800 tracking-tight leading-tight">Rate Your Visit</h3>
-            <p className="text-ink-500 font-bold text-sm tracking-tight">How was your experience with <span className="text-teal-600">Dr. {appointment.doctor_name}</span>?</p>
+            <p className="text-ink-500 font-bold text-sm tracking-tight">How was your experience with <span className="text-teal-600">{doctorDisplayName(appointment.doctor_name)}</span>?</p>
           </div>
 
           <div className="py-10 flex flex-col items-center gap-6">

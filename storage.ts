@@ -580,7 +580,7 @@ export async function saveChamberWithSchedules(doctorId: string, chamber: Practi
       fee_report: chamber.feeReport,
       daily_booking_limit: chamber.dailyBookingLimit,
       linked_hospital_id: chamber.linkedHospitalId || null,
-      consultation_duration_minutes: chamber.consultationDurationMinutes || 0,
+      consultation_duration_minutes: chamber.consultationDurationMinutes || 15,
     };
 
     let chamberId = chamber.id;
@@ -1006,53 +1006,8 @@ export async function createPharmacyOrder(
 }
 
 export async function savePrescriptionToSupabase(rx: Prescription): Promise<void> {
-  try {
-    console.log('[DEBUG] savePrescriptionToSupabase: Saving prescription and medicines...', rx.id);
-    // 1. Insert Prescription
-    const { error: rxError } = await supabase.from('prescriptions').insert([{
-      id: rx.id,
-      appointment_id: rx.appointmentId,
-      doctor_id: rx.doctorId,
-      patient_id: rx.patientId,
-      hospital_id: rx.hospitalId,
-      date: rx.date,
-      diagnosis: rx.diagnosis,
-      clinical_findings: rx.clinicalFindings,
-      tests_recommended: rx.testsRecommended,
-      follow_up_date: rx.followUpDate,
-      notes: rx.notes,
-      created_at: new Date(rx.createdAt).toISOString()
-    }]);
-
-    if (rxError) throw rxError;
-
-    // 2. Insert Medicines
-    const medicineRows = rx.medicines.map(m => ({
-      prescription_id: rx.id,
-      name: m.name,
-      dosage: m.dosage,
-      duration_days: m.durationDays,
-      before_after_meal: m.beforeAfterMeal,
-      start_date: m.startDate
-    }));
-
-    if (medicineRows.length > 0) {
-      const { error: medError } = await supabase.from('prescription_medicines').insert(medicineRows);
-      if (medError) throw medError;
-    }
-
-    // 3. Update Appointment
-    const { error: appError } = await supabase
-      .from('appointments')
-      .update({ has_prescription: true, prescription_id: rx.id })
-      .eq('id', rx.appointmentId);
-
-    if (appError) throw appError;
-
-  } catch (err: any) {
-    console.error('[CRITICAL] savePrescriptionToSupabase: Save failed.', err);
-    throw err;
-  }
+  const {error} = await supabase.rpc('save_prescription', {p_rx: rx});
+  if(error) throw new Error('The prescription could not be saved. Check the consultation and medicine details, then retry.');
 }
 
 export async function downloadPrescriptionPDF(prescriptionId: string): Promise<void> {
@@ -1181,16 +1136,7 @@ export async function fetchQueueSession(doctorId: string, hospitalId: string, da
       }
     };
   } catch (err) {
-    console.error('[CRITICAL] fetchQueueSession: Fetch failed.', err);
-    return {
-      doctorId,
-      hospitalId,
-      date,
-      isDoctorArrived: false,
-      sessionStatus: 'NOT_STARTED',
-      reservedSlotsCount: 0,
-      meta: DEFAULT_SESSION_META
-    };
+    throw new Error('Queue status could not be refreshed.');
   }
 }
 

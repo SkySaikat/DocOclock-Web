@@ -99,7 +99,12 @@ export const useSuperAdminData = () => {
         .limit(50);
 
       if (error) throw error;
-      setPendingDoctors(data || []);
+      setPendingDoctors(await Promise.all((data || []).map(async doctor=>{
+        if(!doctor.id_photo_url) return doctor;
+        const path=doctor.id_photo_url.includes('/doctor-id-photos/') ? decodeURIComponent(doctor.id_photo_url.split('/doctor-id-photos/')[1]) : doctor.id_photo_url;
+        const {data:signed}=await supabase.storage.from('doctor-id-photos').createSignedUrl(path,300);
+        return {...doctor,id_photo_url:signed?.signedUrl || null};
+      })));
     } catch (error) {
       console.error("Failed to fetch pending doctors", error);
     }
@@ -107,11 +112,13 @@ export const useSuperAdminData = () => {
 
   const sendDoctorStatusEmail = (email: string | undefined, doctorName: string, status: 'approved' | 'rejected') => {
     if (!email) return;
-    fetch('http://localhost:3001/api/send-doctor-status', {
+    const endpoint=import.meta.env.VITE_ADMIN_EMAIL_API;
+    if(!endpoint) return;
+    void supabase.auth.getSession().then(({data})=>fetch(`${endpoint}/api/send-doctor-status`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization:`Bearer ${data.session?.access_token || ''}` },
       body: JSON.stringify({ email, doctorName, status }),
-    }).catch(() => { /* Non-blocking — email failure should not block the UI */ });
+    })).catch(() => { /* Non-blocking — email failure should not block the UI */ });
   };
 
   const approveDoctor = async (id: string) => {

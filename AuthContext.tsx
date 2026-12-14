@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from './supabase';
 import { UserRole } from './types';
 import { PatientStorage, DoctorStorage, AdminStorage, BranchManagerStorage, AssistantStorage } from './storage';
@@ -15,14 +15,18 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 const clearCachedProfiles = () => { PatientStorage.clear(); DoctorStorage.clear(); AdminStorage.clear(); BranchManagerStorage.clear(); AssistantStorage.clear(); };
 
 export const AuthProvider: React.FC<{children: React.ReactNode}> = ({children}) => {
+  const sessionEpoch=useRef(0);
   const [user,setUser]=useState<any>(null);
   const [profile,setProfile]=useState<any>(null);
   const [userRole,setUserRole]=useState<UserRole>();
   const [loading,setLoading]=useState(true);
   const refreshProfile=useCallback(async () => {
+    const epoch=sessionEpoch.current;
     const {data:{user:verified},error:authError}=await supabase.auth.getUser();
+    if(epoch!==sessionEpoch.current) return null;
     if(authError || !verified) { clearCachedProfiles(); setUser(null); setProfile(null); setUserRole(undefined); return null; }
     const {data,error}=await supabase.rpc('ensure_my_profile');
+    if(epoch!==sessionEpoch.current) return null;
     if(error || !data) throw new Error('Your account could not be loaded. Please retry sign-in.');
     if(data.registration_status!=='approved') { await supabase.auth.signOut(); throw new Error('Your account is awaiting approval.'); }
     const safe={...data,name:data.full_name,imageUrl:data.image_url,image:data.image_url};
@@ -44,7 +48,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({children}) 
     const refresh=() => refreshProfile().catch(() => { if(active) { clearCachedProfiles(); setProfile(null); setUserRole(undefined); } }).finally(() => { if(active) setLoading(false); clearTimeout(timeout); });
     void refresh();
     const {data:{subscription}}=supabase.auth.onAuthStateChange(event => {
-      if(event==='SIGNED_OUT') { clearCachedProfiles(); setUser(null); setProfile(null); setUserRole(undefined); }
+      if(event==='SIGNED_OUT') { sessionEpoch.current++; clearCachedProfiles(); setUser(null); setProfile(null); setUserRole(undefined); }
       // Avoid awaiting Supabase calls inside its auth lock.
       else if(event==='SIGNED_IN' || event==='TOKEN_REFRESHED') setTimeout(() => { if(active) void refresh(); },0);
     });
@@ -53,7 +57,11 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({children}) 
   const login=async(identifier: string,password: string,role: UserRole) => {
     try {
       const {data,error}=await supabase.functions.invoke('auth-bridge',{body:{action:'login',identifier:identifier.trim(),password,role}});
-      if(error || !data?.session) return {success:false,error:data?.error || 'Sign-in failed. Check your details and connection, or use account recovery.'};
+      if(error || !data?.session) {
+        let message=data?.error;
+        if(!message && error?.context instanceof Response) { try { message=(await error.context.json()).error; } catch {} }
+        return {success:false,error:message || 'Sign-in failed. Check your details and connection, or use account recovery.'};
+      }
       const {error:sessionError}=await supabase.auth.setSession(data.session);
       if(sessionError) throw sessionError;
       const p=await refreshProfile();
@@ -75,7 +83,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({children}) 
       await refreshProfile(); return {success:true};
     } catch(err) { return {success:false,error:err instanceof Error ? err.message : 'Registration failed.'}; }
   };
-  const logout=useCallback(() => { clearCachedProfiles(); setUser(null); setProfile(null); setUserRole(undefined); void supabase.auth.signOut(); },[]);
+  const logout=useCallback(() => { sessionEpoch.current++; clearCachedProfiles(); setUser(null); setProfile(null); setUserRole(undefined); void supabase.auth.signOut(); },[]);
   return <AuthContext.Provider value={{user,profile,userRole,loading,setProfile,setUserRole,refreshProfile,login,signup,logout}}>{children}</AuthContext.Provider>;
 };
 export const useAuth=() => { const context=useContext(AuthContext); if(!context) throw new Error('useAuth must be used within AuthProvider'); return context; };

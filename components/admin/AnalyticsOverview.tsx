@@ -100,7 +100,7 @@ export const AnalyticsOverview: React.FC<AnalyticsOverviewProps> = ({ stats }) =
           <h3 className="text-lg font-display font-black text-ink-800 flex items-center gap-2 mb-1">
             <Wallet className="text-emerald-500" size={20} /> Estimated Revenue
           </h3>
-          <p className="text-ink-400 font-bold text-xs mb-4">Sum of completed appointment fees — not a real payment gateway total, since none is integrated yet.</p>
+          <p className="text-ink-400 font-bold text-xs mb-4">Payments marked as received by clinics. Booking alone does not confirm payment.</p>
           <TrendAreaChart data={data.revenueTrend} xKey="date" series={[{ dataKey: 'revenue', name: 'Revenue', color: themeColors.primaryColor }]} />
         </div>
 

@@ -9,4 +9,4 @@ if (!supabaseUrl || !supabaseAnonKey) {
     }
 }
 
-export const supabase = createClient(supabaseUrl || '', supabaseAnonKey || '', { auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }, global: { fetch: (input, init) => fetch(input, { ...init, signal: init?.signal || AbortSignal.timeout(15000) }) } });
+export const supabase = createClient(supabaseUrl || '', supabaseAnonKey || '', { auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: (_url, params) => Boolean(params.code || params.refresh_token) }, global: { fetch: (input, init) => fetch(input, { ...init, signal: init?.signal || AbortSignal.timeout(15000) }) } });

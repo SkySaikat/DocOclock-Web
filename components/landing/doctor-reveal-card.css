@@ -173,5 +173,6 @@
     --dcf-t: 0.01ms linear;
   }
 }
-/* Booking remains discoverable for touch and keyboard users. */
-.doctor-reveal-card:focus-within .doctor-reveal-card__cta { opacity: 1; transform: none; }
+
+/* Keep the booking action visible without requiring hover on any device. */
+.dcf { --dcf-p: 1; }

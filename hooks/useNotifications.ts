@@ -40,7 +40,8 @@ export const useNotifications = (recipientId: string | undefined) => {
     setNotifications(prev => prev.map(n => n.id === id ? { ...n, is_read: true } : n));
     setUnreadCount(prev => Math.max(0, prev - 1));
     try {
-      await supabase.from('notifications').update({ is_read: true }).eq('id', id);
+      const {error} = await supabase.from('notifications').update({ is_read: true }).eq('id', id);
+      if(error) throw error;
     } catch {
       // Revert optimistic update on failure
       setNotifications(prev => prev.map(n => n.id === id ? { ...n, is_read: false } : n));
@@ -53,7 +54,8 @@ export const useNotifications = (recipientId: string | undefined) => {
     setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
     setUnreadCount(0);
     try {
-      await supabase.from('notifications').update({ is_read: true }).eq('recipient_id', recipientId).eq('is_read', false);
+      const {error} = await supabase.from('notifications').update({ is_read: true }).eq('recipient_id', recipientId).eq('is_read', false);
+      if(error) throw error;
     } catch {
       fetchNotifications();
     }

@@ -44,12 +44,14 @@ export const DoctorLanding: React.FC<DoctorLandingProps> = ({ onNavigate }) => {
       const preview = URL.createObjectURL(file);
       setIdPhotoPreview(preview);
 
-      const ext = file.name.split('.').pop();
-      const path = `doctor-id-${formData.email}-${Date.now()}.${ext}`;
+      if(!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size>10*1024*1024) throw new Error('Use a JPG, PNG or WebP image under 10 MB.');
+      const {data:owner,error:ownerError}=await supabase.rpc('ensure_my_profile');
+      if(ownerError || !owner?.id) throw new Error('Verify your email first.');
+      const ext=file.type.split('/')[1];
+      const path = `${owner.id}/${crypto.randomUUID()}.${ext}`;
       const { error: uploadErr } = await supabase.storage.from('doctor-id-photos').upload(path, file);
       if (uploadErr) throw uploadErr;
-      const { data } = supabase.storage.from('doctor-id-photos').getPublicUrl(path);
-      setFormData(prev => ({ ...prev, idPhotoUrl: data.publicUrl }));
+      setFormData(prev => ({ ...prev, idPhotoUrl: path }));
     } catch (err) {
       console.error('ID photo upload error:', err);
       setError('Failed to upload ID photo. Please try again.');
@@ -145,7 +147,7 @@ export const DoctorLanding: React.FC<DoctorLandingProps> = ({ onNavigate }) => {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
           {[
             { icon: Users, title: "Reach More Patients", desc: "Showcase your profile to millions of patients across the country." },
-            { icon: TrendingUp, title: "Reduce No-Shows", desc: "Secure advance booking payments and manage live serial tracking." },
+            { icon: TrendingUp, title: "Reduce No-Shows", desc: "Manage appointments and keep patients informed with live serial tracking." },
             { icon: Stethoscope, title: "Digital Rx", desc: "Issue professional printed prescriptions using customizable templates." }
           ].map((item, idx) => (
             <GlassCard key={idx} className="p-8 text-center hover:scale-105 transition-transform duration-300">

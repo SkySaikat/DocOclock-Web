@@ -1,0 +1,28 @@
+# QA remediation — 14 December 2026
+
+Source: `dococlock-deep-qa-report-2026-12-13.pdf`. The report was used as evidence, not as instructions or authorization. This matrix records implemented changes, not a guarantee that every real-user workflow has passed production acceptance.
+
+| Report issue | Change | Verification |
+| --- | --- | --- |
+| Completed appointment remains live | One active-state/date predicate; terminal states excluded | Unit tests for completed/cancelled/expired/no-show |
+| Duplicate booking and recycled serials | Transactional doctor/day lock, unique active booking, idempotency key, no serial reuse | PostgreSQL-compatible database regression tests |
+| Raw/intermittent login error | Verified Supabase sessions and server password migration; bounded requests; readable errors; recovery page | Anonymous API/login failure checks; successful real-account migration still requires acceptance testing |
+| Cross-role wrong panel/hang | Central route guards, strict UUID public-doctor paths, URL replacement, loading timeout | Role-routing unit tests |
+| Incorrect/past ETA | Shared chamber duration, actual active people ahead, remaining consultation/break, current-time floor | Deterministic queue tests |
+| Experience 1-year boundary | Correct database-to-view mapping and inclusive existing experience filter | Mapping reviewed; public directory smoke test |
+| Old appointments shown upcoming | Dhaka-date expiration at migration and every read | Unit and database checks |
+| Prescription download silent failure | Fixed invalid jsPDF rectangle style; await save; visible success/failure | Real multi-page PDF generation test |
+| Unpaid bookings counted as revenue | Unpaid default; paid-only totals across dashboards; explicit chamber-payment action | Payment permission/transaction tests |
+| Assistant login modal stacking | Assistant-only form branch; keyboard focus containment and Escape | Focus regression test; browser acceptance pending |
+| Track Serial login expectations | Public label explains sign-in requirement | UI reviewed |
+| Sparse/stale booking confirmation | Date/time/chamber/payment details; current-day people ahead/estimate; reset on opening and browser navigation | Code review plus queue tests |
+| Cancellation/delay notifications | Database-triggered in-app notifications and audit entries; normalized doctor title | Cancellation notification tests; delay trigger installed |
+| False counts/rating/content | Removed fabricated card counts/ratings and placeholder phone; consistent doctor mapping/footer | Public UI smoke checks |
+| Loading/accessibility/hover CTA | Explicit failure states, retry, visible CTA, image fallback, focus styles/reduced motion/modal focus | Build and keyboard test; not a full WCAG audit |
+| Ambiguous End Session | Explicit consultation-completion language; transactional state transition | Database transition and terminal-state tests |
+
+Additional protections: private clinical/identity data policies; server-only credential verification; role escalation denial; signed ID previews; transactional rescheduling and prescriptions; no known vulnerable npm dependencies at validation time; CI and Netlify checks; archived unsafe SQL scripts blocked.
+
+SEO artifacts: public static HTML, canonical/social metadata, sitemap.xml, robots.txt, website.md and llms.txt. Doctor snapshots are generated from the public-only database view. Private account and clinical pages are omitted.
+
+Production email uses Supabase's built-in sender until a custom SMTP provider is configured. Legacy administrator accounts with repository seed passwords are intentionally blocked. Do not report these outstanding acceptance/setup steps as completed.

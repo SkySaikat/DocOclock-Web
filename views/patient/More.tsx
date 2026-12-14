@@ -31,7 +31,7 @@ export const More: React.FC<MoreProps> = ({ onNavigate, onLogout }) => {
     try {
       const file = e.target.files[0];
       const ext = file.name.split('.').pop();
-      const path = `patient-${session.id}-${Date.now()}.${ext}`;
+      const path = `${session.id}/${crypto.randomUUID()}.${ext}`;
       const { error: uploadErr } = await supabase.storage.from('avatars').upload(path, file, { upsert: true });
       if (uploadErr) throw uploadErr;
       const { data } = supabase.storage.from('avatars').getPublicUrl(path);

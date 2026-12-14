@@ -1,0 +1,11 @@
+# DocOclock
+
+> Doctor appointments and live serial tracking in Bangladesh.
+
+## Public resources
+
+- [Website guide](https://dococlock.netlify.app/website.md): How booking, payment and queue tracking work.
+- [Doctor directory](https://dococlock.netlify.app/patient/doctors): Public doctor listings.
+- [Sitemap](https://dococlock.netlify.app/sitemap.xml): Public indexable URLs only.
+
+Patient records and account data require authentication and must not be indexed.

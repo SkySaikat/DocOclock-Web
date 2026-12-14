@@ -82,7 +82,7 @@ export const DoctorCard: React.FC<DoctorCardProps> = ({
                 <div className="pt-3 flex items-start justify-between gap-2">
                     <div className="min-w-0">
                         <h3 className="font-display text-[15px] font-bold text-ink-800 leading-tight truncate">{doctor.name}</h3>
-                        <p className="text-[11px] text-ink-500 font-medium truncate">MBBS, FCPS({doctor.specialty.toUpperCase()})</p>
+                        <p className="text-[11px] text-ink-500 font-medium truncate">{doctor.degrees || 'Qualifications not supplied'}</p>
                     </div>
                     <div className="flex items-center gap-1 shrink-0 pt-0.5">
                         <Star size={13} className="text-amber-500 fill-amber-500" />

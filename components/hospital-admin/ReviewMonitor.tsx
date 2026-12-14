@@ -1,3 +1,4 @@
+import {doctorDisplayName} from '../../utils/appointments';
 import React from 'react';
 import { Star, MessageSquare } from 'lucide-react';
 
@@ -30,7 +31,7 @@ export const ReviewMonitor: React.FC<ReviewMonitorProps> = ({ reviews }) => {
                 <div>
                   <p className="font-black text-ink-800 text-sm">{review.patient?.full_name || 'Anonymous Patient'}</p>
                   <p className="text-[10px] uppercase tracking-widest font-bold text-ink-500">
-                    Reviewed Dr. {review.doctor?.full_name} • {new Date(review.created_at).toLocaleDateString()}
+                    Reviewed {doctorDisplayName(review.doctor?.full_name || '')} • {new Date(review.created_at).toLocaleDateString()}
                   </p>
                 </div>
                 <div className="flex gap-1">

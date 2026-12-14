@@ -52,7 +52,7 @@ export const useSuperAdminAnalytics = (rangeDays: AnalyticsRange = 30) => {
         // Signups in range, for the growth chart + approval funnel.
         supabase.from('profiles').select('role, registration_status, created_at').gte('created_at', startDate),
         // Appointments in range, for revenue/status/specialty/repeat-rate/leaderboard.
-        supabase.from('appointments').select('doctor_id, hospital_id, hospital_name, fee, status, appointment_date, patient_id').gte('appointment_date', startDate).lte('appointment_date', todayIso),
+        supabase.from('appointments').select('doctor_id, hospital_id, hospital_name, fee, payment_status, status, appointment_date, patient_id').gte('appointment_date', startDate).lte('appointment_date', todayIso),
         // All doctors (for specialty lookup — small enough table to fetch fully; not range-bound).
         supabase.from('profiles').select('id, specialty').eq('role', 'DOCTOR'),
         // Chambers (for the hospital leaderboard's display name).
@@ -92,7 +92,7 @@ export const useSuperAdminAnalytics = (rangeDays: AnalyticsRange = 30) => {
       const revenueByDay = new Map<string, number>();
       let estimatedRevenueTotal = 0;
       appointments.forEach((a: any) => {
-        if (a.status !== 'completed') return;
+        if (a.payment_status !== 'paid') return;
         const fee = a.fee || 0;
         estimatedRevenueTotal += fee;
         revenueByDay.set(a.appointment_date, (revenueByDay.get(a.appointment_date) || 0) + fee);
@@ -134,7 +134,7 @@ export const useSuperAdminAnalytics = (rangeDays: AnalyticsRange = 30) => {
       // ── Repeat booking rate proxy ───────────────────────────────────────
       const completedByPatient = new Map<string, number>();
       appointments.forEach((a: any) => {
-        if (a.status !== 'completed') return;
+        if (a.payment_status !== 'paid') return;
         completedByPatient.set(a.patient_id, (completedByPatient.get(a.patient_id) || 0) + 1);
       });
       const patientsWithVisit = completedByPatient.size;

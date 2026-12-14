@@ -1,3 +1,5 @@
+-- ARCHIVED: schema reference only. Use versioned supabase/migrations and docs/SECURITY-AND-RELEASE.md.
+DO $$ BEGIN RAISE EXCEPTION 'Archived unsafe setup script. Do not run on a live project; use versioned migrations.'; END $$;
 -- ============================================================
 -- Dococlock theming system — run this once in the Supabase SQL editor.
 -- Safe to re-run (idempotent).

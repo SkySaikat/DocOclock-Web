@@ -122,7 +122,7 @@ export function generateModernPDF(data: PrescriptionData): jsPDF {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(6);
   doc.setTextColor(148, 163, 184);
-  doc.text('℞  PRESCRIBED MEDICATIONS', margin, y + 3);
+  doc.text('Rx  PRESCRIBED MEDICATIONS', margin, y + 3);
   y += 7;
 
   // ── MEDICINE CARDS ─────────────────────────────────────
@@ -137,7 +137,7 @@ export function generateModernPDF(data: PrescriptionData): jsPDF {
     doc.setDrawColor(241, 245, 249);
     doc.setLineWidth(0.3);
     const cardH = med.instructions ? 18 : 14;
-    doc.roundedRect(margin, y, W - margin * 2, cardH, 2, 2, 'FS');
+    doc.roundedRect(margin, y, W - margin * 2, cardH, 2, 2, 'FD');
 
     // Number badge
     doc.setFillColor(239, 246, 255); // blue-50
@@ -170,7 +170,7 @@ export function generateModernPDF(data: PrescriptionData): jsPDF {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7);
       doc.setTextColor(37, 99, 235);
-      doc.text(`📝 ${med.instructions}`, margin + 16, y + 17);
+      doc.text(`${med.instructions}`, margin + 16, y + 17);
     }
 
     y += cardH + 3;

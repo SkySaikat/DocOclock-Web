@@ -1,0 +1,26 @@
+User-agent: *
+Allow: /
+Disallow: /patient/appointments
+Disallow: /patient/prescriptions
+Disallow: /patient/medicine-tracker
+Disallow: /patient/more
+Disallow: /live-serial
+Disallow: /doctor/dashboard
+Disallow: /doctor/serial-manager
+Disallow: /doctor/appointments
+Disallow: /doctor/prescription
+Disallow: /doctor/profile
+Disallow: /doctor/manual-booking
+Disallow: /doctor/analytics
+Disallow: /doctor/practice-settings
+Disallow: /doctor/payment
+Disallow: /assistant/
+Disallow: /admin/
+Disallow: /hospital-admin/
+Disallow: /branch-manager/
+Disallow: /login
+Disallow: /doctor-login
+Disallow: /admin-login
+Disallow: /reset-password
+
+Sitemap: https://dococlock.netlify.app/sitemap.xml

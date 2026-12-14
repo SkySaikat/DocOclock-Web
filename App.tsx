@@ -1,3 +1,5 @@
+import { SeoMetadata } from './components/SeoMetadata';
+import { AccountRecovery } from './views/patient/AccountRecovery';
 import { routeRedirect, roleHome, isDoctorProfilePath as matchesDoctorProfile } from './utils/routes';
 import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { Layout } from './components/Layout';
@@ -228,6 +230,8 @@ const App: React.FC = () => {
 
   const renderView = () => {
     if (authLoading || redirect) return <PageLoader />;
+    if (currentPath === '/reset-password') return <AccountRecovery reset />;
+    if (currentPath === '/forgot-password') return <AccountRecovery />;
     const isPatient = userRole === UserRole.PATIENT;
     const isDoctor = userRole === UserRole.DOCTOR;
     const isSuperAdmin = userRole === UserRole.SUPER_ADMIN;
@@ -398,6 +402,7 @@ const App: React.FC = () => {
                   </button>
                 </form>
 
+                <button className="underline text-primary-700" onClick={() => navigate('/forgot-password')}>Forgot password?</button>
                 <p className="text-center text-[14px] text-ink-500">
                   New to Dococlock?{' '}
                   <button onClick={() => navigate('/for-doctors')} className="font-bold text-medical-500 underline underline-offset-2">
@@ -463,6 +468,7 @@ const App: React.FC = () => {
       onBrowsePublicSite={() => setBrowsePublicSite(true)}
       onReturnToDashboard={handleReturnToDashboard}
     >
+      <SeoMetadata path={currentPath} />
       <Suspense fallback={<PageLoader />}>
         {renderView()}
       </Suspense>

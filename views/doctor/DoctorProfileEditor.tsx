@@ -83,7 +83,7 @@ export const DoctorProfileEditor: React.FC<ProfileEditorProps> = ({ onBack }) =>
             const file = e.target.files[0];
             const fileExt = file.name.split('.').pop();
             const fileName = `${profile.id}-${Math.random()}.${fileExt}`;
-            const filePath = `${fileName}`;
+            const filePath = `${profile.id}/${fileName}`;
 
             const { error: uploadError } = await supabase.storage
                 .from('avatars')

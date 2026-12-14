@@ -24,7 +24,7 @@ const AGE_GROUPS: { label: string; min: number; max: number }[] = [
   { label: '60+ yrs', min: 61, max: Infinity },
 ];
 
-function computeHospitalAnalytics(rows: { fee: number | null; status: string; appointment_date: string; appointment_time: string; patient_age: number | null }[]): HospitalAnalyticsData {
+function computeHospitalAnalytics(rows: { fee: number | null; payment_status?: string; status: string; appointment_date: string; appointment_time: string; patient_age: number | null }[]): HospitalAnalyticsData {
   // Revenue trend — last 7 calendar days, completed appointments only.
   const today = new Date();
   const last7Days: string[] = Array.from({ length: 7 }).map((_, i) => {
@@ -34,7 +34,7 @@ function computeHospitalAnalytics(rows: { fee: number | null; status: string; ap
   });
   const revenueByDay = new Map<string, number>(last7Days.map(d => [d, 0]));
   rows.forEach(r => {
-    if (r.status === 'completed' && revenueByDay.has(r.appointment_date)) {
+    if (r.payment_status === 'paid' && revenueByDay.has(r.appointment_date)) {
       revenueByDay.set(r.appointment_date, (revenueByDay.get(r.appointment_date) || 0) + (r.fee || 0));
     }
   });
@@ -145,7 +145,7 @@ export const useHospitalAdminData = () => {
 
         const { data: statsData } = await supabase
           .from('appointments')
-          .select('doctor_id, has_prescription, fee, status, appointment_date, appointment_time, patient_age')
+          .select('doctor_id, has_prescription, fee, payment_status, status, appointment_date, appointment_time, patient_age')
           .in('doctor_id', doctorIds);
 
         const doctorStatsMap: Record<string, { patientCount: number; rxCount: number }> = {};

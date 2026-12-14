@@ -7,6 +7,9 @@ import { useToast } from '../../components/ToastProvider';
 import { DashboardButton, DS_ICONS, SearchField, SortMenu, ViewToggleButton } from '../../components/dashboard';
 import { useMenu, RowMenu, RowMenuItem, TableHead, TableCell, TableEnd, PersonCell, PaginationBar, FilterPill, formatLongDate } from '../../components/patient/DsTable';
 import { downloadICS, generateGoogleCalendarLink } from '../../utils/calendar';
+import {supabase} from '../../supabase';
+import {clinicDate} from '../../utils/appointments';
+import {useDialogFocus} from '../../hooks/useDialogFocus';
 import { Appointment } from '../../types';
 
 interface AppointmentsProps {
@@ -17,6 +20,7 @@ interface AppointmentsProps {
 const useAppointmentsLogic = (onNavigate: (path: string) => void, overridePatientId?: string | null, overrideDoctorId?: string | null) => {
    const session = PatientStorage.get();
    const { showToast } = useToast();
+   const [loadError,setLoadError]=useState(false);
    const [refresh, setRefresh] = useState(0);
    const [rawAppointments, setRawAppointments] = useState<any[]>([]);
    const [isLoading, setIsLoading] = useState(false);
@@ -32,7 +36,7 @@ const useAppointmentsLogic = (onNavigate: (path: string) => void, overridePatien
    React.useEffect(() => {
       const loadApps = async () => {
          if (!session && !overridePatientId && !overrideDoctorId) return;
-         setIsLoading(true);
+         setIsLoading(true); setLoadError(false);
          try {
             const queryObj: any = {};
             if (overrideDoctorId) {
@@ -43,21 +47,20 @@ const useAppointmentsLogic = (onNavigate: (path: string) => void, overridePatien
             const apps = await fetchAppointments(queryObj);
             setRawAppointments(apps);
          } catch (error) {
-            console.error('Error fetching appointments for patient:', error);
+            setLoadError(true);
          } finally {
             setIsLoading(false);
          }
       };
       loadApps();
-   }, [session?.id, refresh]);
+   }, [session?.id, overridePatientId, overrideDoctorId, refresh]);
 
    const filteredAppointments = useMemo(() => {
       let filtered = rawAppointments;
 
       // Status Filtering
       if (statusFilter !== 'all') {
-         const targetStatus = statusFilter === 'upcoming' ? 'waiting' : statusFilter;
-         filtered = filtered.filter(a => a.status === targetStatus);
+         filtered = filtered.filter(a => statusFilter === 'upcoming' ? ['waiting', 'late', 'consulting'].includes(a.status) : a.status === statusFilter);
       }
 
       // Time Filtering
@@ -89,7 +92,7 @@ const useAppointmentsLogic = (onNavigate: (path: string) => void, overridePatien
       }
 
       return filtered.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-   }, [session, refresh, statusFilter, timeFilter, searchQuery, hospitalFilter]);
+   }, [rawAppointments, session?.id, statusFilter, timeFilter, searchQuery, hospitalFilter]);
 
    const paginatedAppointments = useMemo(() => {
       const start = (pagination.currentPage - 1) * pagination.itemsPerPage;
@@ -126,7 +129,7 @@ const useAppointmentsLogic = (onNavigate: (path: string) => void, overridePatien
       cancellingAppId,
       setCancellingAppId,
       handleCancel,
-      isLoading,
+      isLoading, loadError, retry:()=>setRefresh(n=>n+1),
    };
 };
 
@@ -155,15 +158,17 @@ const RowActions: React.FC<{
    onTrack: () => void;
    onCancel: () => void;
    onReview: () => void;
-}> = ({ app, onTrack, onCancel, onReview }) => {
+   onReschedule: () => void;
+}> = ({ app, onTrack, onCancel, onReview, onReschedule }) => {
    const items: RowMenuItem[] = [];
    if (app.status === 'waiting') {
       items.push({ label: 'Track Queue', onClick: onTrack });
       items.push({ label: 'Download ICS', onClick: () => downloadICS(app as Appointment) });
       items.push({ label: 'Add to Google Calendar', onClick: () => window.open(generateGoogleCalendarLink(app as Appointment), '_blank') });
    }
-   if (app.status !== 'cancelled' && app.status !== 'completed') {
-      items.push({ label: app.status === 'waiting' ? 'Cancel' : 'Action', onClick: onCancel, danger: app.status === 'waiting' });
+   if (app.status === 'waiting' || app.status === 'late') {
+      items.push({label:'Reschedule',onClick:onReschedule});
+      items.push({ label:'Cancel', onClick: onCancel, danger:true });
    }
    if (app.status === 'completed') items.push({ label: 'Share Feedback', onClick: onReview });
    return <RowMenu label={`Actions for appointment with ${app.doctorName}`} items={items} />;
@@ -175,9 +180,10 @@ const CancelModal: React.FC<{
    onClose: () => void;
    onConfirm: () => void;
 }> = ({ isOpen, onClose, onConfirm }) => {
+   const dialogRef=useDialogFocus(isOpen,onClose);
    if (!isOpen) return null;
    return (
-      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/30 p-4 ds-fade-in" role="dialog" aria-modal="true" aria-labelledby="cancel-appt-title">
+      <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-[100] flex items-center justify-center bg-black/30 p-4 ds-fade-in" role="dialog" aria-modal="true" aria-labelledby="cancel-appt-title">
          <div className="flex w-full max-w-[420px] flex-col gap-6 rounded-ds-xl bg-white p-8 font-display shadow-ds-modal">
             <div className="mx-auto grid size-14 place-items-center rounded-full bg-[#fdecec] text-[#ed7272]">
                <AlertCircle size={28} />
@@ -223,10 +229,22 @@ export const Appointments: React.FC<AppointmentsProps> = ({ onNavigate, override
       cancellingAppId,
       setCancellingAppId,
       handleCancel,
-      isLoading,
+      isLoading, loadError, retry,
    } = useAppointmentsLogic(onNavigate, overridePatientId, overrideDoctorId);
    const { showToast } = useToast();
 
+   const [rescheduleApp,setRescheduleApp]=useState<any>(null);
+   const [newDate,setNewDate]=useState('');
+   const [saving,setSaving]=useState(false);
+   const rescheduleRef=useDialogFocus(!!rescheduleApp,()=>setRescheduleApp(null));
+   const startReschedule=(app:any)=>{setRescheduleApp(app);setNewDate('');};
+   const reschedule=async()=>{
+      setSaving(true);
+      const {error}=await supabase.rpc('reschedule_appointment',{p_id:rescheduleApp.id,p_date:newDate,p_request_id:crypto.randomUUID()});
+      setSaving(false);
+      if(error){showToast('That date is unavailable or already booked. Your original appointment is unchanged.','error');return;}
+      showToast('Appointment rescheduled. Open Track Queue for the new serial.','success');setRescheduleApp(null);retry();
+   };
    const [activeReviewApp, setActiveReviewApp] = useState<any>(null);
    const [view, setView] = useState<'list' | 'grid'>('list');
    const statusMenu = useMenu();
@@ -264,6 +282,7 @@ export const Appointments: React.FC<AppointmentsProps> = ({ onNavigate, override
                         onTrack={() => onNavigate('/live-serial', app.id)}
                         onAction={() => setCancellingAppId(app.id)}
                         onReview={() => openReview(app)}
+                        onReschedule={() => startReschedule(app)}
                      />
                   ))}
                </div>
@@ -289,6 +308,15 @@ export const Appointments: React.FC<AppointmentsProps> = ({ onNavigate, override
             </div>
          </div>
 
+         {loadError && <div role="alert">Appointments could not be loaded. <button onClick={retry}>Retry</button></div>}
+         {rescheduleApp && <div ref={rescheduleRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Reschedule appointment" className="fixed inset-0 z-[100] bg-black/30 p-4 flex items-center justify-center">
+            <div className="bg-white rounded-2xl p-6 space-y-4 max-w-md w-full">
+               <h2 className="text-xl">Reschedule appointment</h2><p>The original appointment is cancelled only after the new booking succeeds.</p>
+               <label className="block">New date<input aria-label="New appointment date" type="date" min={clinicDate()} value={newDate} onChange={e=>setNewDate(e.target.value)} className="block border rounded p-2 w-full" /></label>
+               <button disabled={saving || !newDate} onClick={reschedule} className="rounded bg-primary-600 text-white p-3">{saving?'Saving…':'Confirm new date'}</button>
+               <button disabled={saving} onClick={()=>setRescheduleApp(null)} className="p-3">Keep original appointment</button>
+            </div>
+         </div>}
          {/* Body (339:17048): white r16 panel, p8 */}
          <div className="flex flex-col gap-2 rounded-2xl bg-white p-2">
             <div className="flex items-center justify-between gap-3">
@@ -363,6 +391,7 @@ export const Appointments: React.FC<AppointmentsProps> = ({ onNavigate, override
                                     onTrack={() => onNavigate('/live-serial', app.id)}
                                     onCancel={() => setCancellingAppId(app.id)}
                                     onReview={() => openReview(app)}
+                                    onReschedule={() => startReschedule(app)}
                                  />
                               </TableCell>
                            </tr>

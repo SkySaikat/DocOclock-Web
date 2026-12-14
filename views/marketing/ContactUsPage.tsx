@@ -14,7 +14,7 @@ export const ContactUsPage: React.FC = () => {
     e.preventDefault();
     setIsSubmitting(true);
     setError(null);
-    const { error: insertError } = await supabase.from('contact_messages').insert([form]);
+    const { error: insertError } = await supabase.functions.invoke('auth-bridge', {body:{action:'contact', ...form}});
     setIsSubmitting(false);
     if (insertError) {
       setError('Could not send your message right now. Please try again shortly.');
@@ -26,7 +26,6 @@ export const ContactUsPage: React.FC = () => {
 
   const info = [
     { icon: Mail, label: 'Email', value: 'support@dococlock.com' },
-    { icon: Phone, label: 'Phone', value: '+880 1XXX-XXXXXX' },
     { icon: MapPin, label: 'Office', value: 'Dhaka, Bangladesh' },
   ];
 
@@ -61,7 +60,7 @@ export const ContactUsPage: React.FC = () => {
                 <Check size={28} />
               </div>
               <h3 className="font-display text-xl font-bold text-ink-800 mb-2">Message sent</h3>
-              <p className="text-sm text-ink-500">Thanks for reaching out — our team will reply by email shortly.</p>
+              <p className="text-sm text-ink-500">Thanks for reaching out — your message has been saved for the team.</p>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-5">
@@ -71,7 +70,7 @@ export const ContactUsPage: React.FC = () => {
               <div>
                 <label className="block text-[10px] font-black text-ink-400 uppercase tracking-widest mb-2 px-1">Name</label>
                 <input
-                  required
+                  required maxLength={120} aria-label="Name"
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   className="w-full px-4 py-3 bg-ink-50 border border-ink-100 rounded-ds-sm focus:ring-4 focus:ring-medical-500/5 focus:border-medical-500 outline-none font-medium text-base transition-all"
@@ -82,7 +81,7 @@ export const ContactUsPage: React.FC = () => {
                 <label className="block text-[10px] font-black text-ink-400 uppercase tracking-widest mb-2 px-1">Email</label>
                 <input
                   required
-                  type="email"
+                  type="email" maxLength={254} aria-label="Email"
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                   className="w-full px-4 py-3 bg-ink-50 border border-ink-100 rounded-ds-sm focus:ring-4 focus:ring-medical-500/5 focus:border-medical-500 outline-none font-medium text-base transition-all"
@@ -93,7 +92,7 @@ export const ContactUsPage: React.FC = () => {
                 <label className="block text-[10px] font-black text-ink-400 uppercase tracking-widest mb-2 px-1">Message</label>
                 <textarea
                   required
-                  rows={4}
+                  rows={4} minLength={10} maxLength={5000} aria-label="Message"
                   value={form.message}
                   onChange={(e) => setForm({ ...form, message: e.target.value })}
                   className="w-full px-4 py-3 bg-ink-50 border border-ink-100 rounded-ds-sm focus:ring-4 focus:ring-medical-500/5 focus:border-medical-500 outline-none font-medium text-base transition-all resize-none"

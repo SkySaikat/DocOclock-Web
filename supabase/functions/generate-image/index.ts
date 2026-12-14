@@ -16,6 +16,12 @@ serve(async (req: Request) => {
   }
 
   try {
+    const guard = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    const token = req.headers.get('Authorization')?.replace(/^Bearer /, '');
+    const { data: { user }, error: authError } = await guard.auth.getUser(token || '');
+    if (authError || !user) return new Response(JSON.stringify({ error: 'Sign-in required' }), { status: 401, headers: corsHeaders });
+    const { data: actor } = await guard.from('profiles').select('role,registration_status').eq('auth_user_id', user.id).single();
+    if (actor?.role !== 'SUPER_ADMIN' || actor.registration_status !== 'approved') return new Response(JSON.stringify({ error: 'Not authorized' }), { status: 403, headers: corsHeaders });
     const { prompt, aspectRatio } = await req.json();
 
     if (typeof prompt !== 'string' || !prompt.trim()) {

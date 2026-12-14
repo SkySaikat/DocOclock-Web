@@ -1,3 +1,4 @@
+import {supabase} from '../../supabase';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Appointment, AppointmentStatus } from '../../types';
 import { Clock, Activity, X, CheckCircle, FileText } from 'lucide-react';
@@ -447,26 +448,13 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
             return;
          }
 
-         // Single Consulting Rule: If starting consultation, complete the previous one
-         if (newStatus === 'consulting') {
-            const currentConsulting = allAppointments.find(a => a.status === 'consulting');
-            if (currentConsulting && currentConsulting.id !== appId) {
-               await upsertAppointment({
-                  ...currentConsulting,
-                  status: 'completed',
-                  completedAt: Date.now()
-               });
-            }
-         }
-
-         await upsertAppointment({
-            ...app,
-            status: newStatus,
-         });
+         const {error}=await supabase.rpc('transition_appointment',{p_id:appId,p_status:newStatus});
+         if(error) throw error;
 
          setTimeout(() => setRefreshCount(prev => prev + 1), 500);
       } catch (error) {
-         console.error('Error updating status:', error);
+         showToast('Queue update failed. Please refresh and retry.','error');
+         throw error;
       }
    };
 
@@ -761,6 +749,16 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
                         <section className="space-y-4">
                            <h3 className="border-b border-ink-100 pb-2 font-display text-ds-body text-content-secondary">Action Center</h3>
                            <div className="flex flex-col gap-3">
+                              {!['cancelled','expired','no_show'].includes(selectedApp.status) && (
+                                 <DashboardButton variant="monochrome" icon={false} onClick={async () => {
+                                    const {error}=await supabase.rpc('set_appointment_payment',{p_id:selectedApp.id,p_paid:selectedApp.paymentStatus!=='paid'});
+                                    if(error) { showToast('Payment could not be updated. Please retry.','error'); return; }
+                                    setRefreshCount(n=>n+1);
+                                    showToast(selectedApp.paymentStatus==='paid'?'Payment marked unpaid.':'Chamber payment recorded.','success');
+                                 }}>
+                                    {selectedApp.paymentStatus==='paid'?'Payment received · mark unpaid':'Record chamber payment received'}
+                                 </DashboardButton>
+                              )}
                               {selectedApp.status === 'consulting' && (
                                  <DashboardButton
                                     variant="primary"

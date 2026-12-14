@@ -13,8 +13,20 @@ try {
 }
 
 const app = express();
-app.use(cors());
-app.use(express.json());
+app.use(cors({ origin: process.env.SITE_URL || 'https://dococlock.netlify.app' }));
+app.use(express.json({ limit: '16kb' }));
+const { createClient } = require('@supabase/supabase-js');
+const authClient = createClient(process.env.SUPABASE_URL || 'https://invalid.supabase.co', process.env.SUPABASE_ANON_KEY || 'missing');
+app.use('/api', async (req, res, next) => {
+  const token = req.headers.authorization?.replace(/^Bearer /, '');
+  if (!token) return res.status(401).json({ error: 'Sign-in required' });
+  const { data: { user }, error } = await authClient.auth.getUser(token);
+  if (error || !user) return res.status(401).json({ error: 'Sign-in required' });
+  const caller = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY, { global: { headers: { Authorization: `Bearer ${token}` } } });
+  const { data: profile } = await caller.from('profiles').select('role,registration_status').eq('auth_user_id', user.id).single();
+  if (profile?.role !== 'SUPER_ADMIN' || profile.registration_status !== 'approved') return res.status(403).json({ error: 'Not authorized' });
+  next();
+});
 
 const SMTP_USER = process.env.SMTP_USER;
 const SMTP_PASS = process.env.SMTP_PASS;
@@ -33,7 +45,7 @@ const transporter = nodemailer.createTransport({
     pass: SMTP_PASS,
   },
   tls: {
-    rejectUnauthorized: false,  // Required for Hostinger SSL compatibility
+    rejectUnauthorized: true,
   },
   connectionTimeout: 10000,
   greetingTimeout:   5000,
@@ -54,7 +66,8 @@ transporter.verify((err, success) => {
 // Sent by Super Admin when approving or rejecting a doctor application.
 // ─────────────────────────────────────────────────────────────────────────────
 app.post('/api/send-doctor-status', async (req, res) => {
-  const { email, doctorName, status } = req.body;
+  const { email, status } = req.body;
+  const doctorName = String(req.body.doctorName || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   if (!email || !doctorName || !status) {
     return res.status(400).json({ error: 'email, doctorName and status are required' });
   }
