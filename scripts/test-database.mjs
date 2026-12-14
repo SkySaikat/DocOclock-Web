@@ -92,6 +92,10 @@ assert.equal((await db.query('select status from public.appointments where id=$1
 await asRole('authenticated',patient);
 assert.equal((await db.query('select id from public.prescriptions')).rows.length,1);
 await asRole('service_role');
+// Exercise the exact privileges used by auth-bridge, not only its rate limiter.
+assert.equal((await db.query('select id,email,role,registration_status,password,auth_user_id,full_name from public.profiles where id=$1',[doctor])).rows.length,1);
+await db.query('update public.profiles set auth_user_id=$1 where id=$1',[doctor]);
+await db.query("insert into public.contact_messages(name,email,message) values('QA Contact','contact@example.test','QA contact message')");
 for(let i=0;i<3;i++) assert.equal((await db.query("select public.consume_auth_attempt(repeat('b',64),2,900) as allowed")).rows[0].allowed,i<2);
 await asRole('postgres');
 const assistant='10000000-0000-0000-0000-000000000005';

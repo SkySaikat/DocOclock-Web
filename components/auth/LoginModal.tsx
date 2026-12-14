@@ -226,7 +226,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onClose, onLoginSuccess,
             <p className="text-[13px] text-slate-500 font-medium leading-relaxed max-w-[280px] mx-auto">
               {mode === 'login' ? (step === 'email' ? 'Login with your email to book appointments.' : `Signing in as ${loginEmail}`) : 
                mode === 'assistant-login' ? 'Login with your phone number' : (
-                signupStep === 'EMAIL' ? 'We\'ll send a 6-digit code to verify your email.' :
+                signupStep === 'EMAIL' ? 'We\'ll send a verification code to verify your email.' :
                 signupStep === 'OTP' ? `Code sent to ${signupEmail}` :
                 'Fill in your details to get started.'
               )}
@@ -406,15 +406,18 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onClose, onLoginSuccess,
                 {signupStep === 'OTP' && (
                   <form onSubmit={handleVerifyOTP} className="space-y-5 animate-in slide-in-from-right duration-300">
                     <div>
-                      <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 px-1">6-Digit Code</label>
+                      <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 px-1">Verification Code</label>
                       <input
                         required
                         type="text"
-                        maxLength={6}
-                        placeholder="000000"
+                        maxLength={10}
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        aria-label="Email verification code"
+                        placeholder="Enter code"
                         className="w-full text-center text-3xl font-stat font-bold tracking-[16px] py-4 bg-slate-50 border border-slate-200 rounded-ds-sm focus:ring-4 focus:ring-medical-500/5 focus:border-medical-500 outline-none transition-all placeholder:text-slate-200 placeholder:tracking-[16px]"
                         value={otpCode}
-                        onChange={e => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        onChange={e => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 10))}
                         autoFocus
                       />
                       <div className="flex items-center justify-between mt-3">
@@ -433,7 +436,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onClose, onLoginSuccess,
                     <Button
                       type="submit"
                       fullWidth
-                      disabled={isLoading || otpCode.length !== 6}
+                      disabled={isLoading || !/^\d{6,10}$/.test(otpCode)}
                       className="h-12 text-[15px] font-black rounded-xl shadow-lg shadow-medical-500/10 bg-gradient-to-b from-medical-500 to-medical-700 active:scale-[0.98] transition-all"
                     >
                       {isLoading ? (

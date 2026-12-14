@@ -39,8 +39,8 @@ export const useEmailOTP = () => {
   }, []);
 
   const verifyOTP = useCallback(async (code: string) => {
-    if (!code || code.length !== 6) {
-      setOtpState(prev => ({ ...prev, error: 'Please enter a 6-digit code.' }));
+    if (!/^\d{6,10}$/.test(code.trim())) {
+      setOtpState(prev => ({ ...prev, error: 'Enter the full verification code from your email.' }));
       return false;
     }
 

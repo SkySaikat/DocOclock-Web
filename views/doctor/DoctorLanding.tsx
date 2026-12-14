@@ -214,7 +214,7 @@ export const DoctorLanding: React.FC<DoctorLandingProps> = ({ onNavigate }) => {
               <Mail size={32} />
             </div>
             <h2 className="text-2xl font-display font-bold text-ink-800">Verify Your Email</h2>
-            <p className="text-ink-500 mt-2 text-sm">We'll send a 6-digit code to your email address.</p>
+            <p className="text-ink-500 mt-2 text-sm">We'll send a verification code to your email address.</p>
           </div>
 
           {error && (
@@ -275,15 +275,18 @@ export const DoctorLanding: React.FC<DoctorLandingProps> = ({ onNavigate }) => {
 
           <form onSubmit={handleVerifyOTP} className="space-y-5">
             <div>
-              <label className="block text-xs font-black text-ink-500 uppercase tracking-widest mb-2">6-Digit Code</label>
+              <label className="block text-xs font-black text-ink-500 uppercase tracking-widest mb-2">Verification Code</label>
               <input
                 required
                 type="text"
-                maxLength={6}
-                placeholder="000000"
+                maxLength={10}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                aria-label="Email verification code"
+                placeholder="Enter code"
                 className="w-full text-center text-3xl font-stat font-black tracking-[16px] py-4 bg-slate-50 border border-slate-200 rounded-xl focus:ring-4 focus:ring-medical-500/5 focus:border-medical-500 outline-none transition-all placeholder:text-slate-200 placeholder:tracking-[16px]"
                 value={otpCode}
-                onChange={e => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                onChange={e => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 10))}
                 autoFocus
               />
               <div className="flex justify-between mt-3">
@@ -295,7 +298,7 @@ export const DoctorLanding: React.FC<DoctorLandingProps> = ({ onNavigate }) => {
                 </button>
               </div>
             </div>
-            <Button type="submit" fullWidth disabled={isLoading || otpCode.length !== 6} className="bg-teal-600 hover:bg-teal-700 h-12 font-black">
+            <Button type="submit" fullWidth disabled={isLoading || !/^\d{6,10}$/.test(otpCode)} className="bg-teal-600 hover:bg-teal-700 h-12 font-black">
               {isLoading ? (
                 <span className="flex items-center justify-center gap-2"><Loader2 size={18} className="animate-spin" /> Verifying...</span>
               ) : 'Verify Code'}
