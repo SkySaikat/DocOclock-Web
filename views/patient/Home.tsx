@@ -54,7 +54,7 @@ const PROCESS_CARDS = [
    },
    {
       title: 'Track Your Live Serial',
-      desc: 'Skip the waiting room and arrive exactly when it’s your turn',
+      desc: 'Follow your queue estimate and plan your arrival',
       gradient: 'bg-[linear-gradient(134.73deg,#feffff_8.69%,#e3e3e3_88.61%)]',
       gap: 'gap-0',
       titleWidth: 'max-w-[192px]',
@@ -78,7 +78,7 @@ const WHY_POINTS = [
 
 const FAQ_ITEMS = [
    {
-      q: 'How do I book an appointment with a verified doctor?',
+      q: 'How do I book an appointment with a listed doctor?',
       a: 'Search by specialty or name, pick a time slot from the doctor’s live schedule, and confirm — your booking is instant, no phone calls required.',
    },
    {
@@ -239,7 +239,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, onSelectDoctor, userRole
                   <SectionEyebrowHeader variant="figma" eyebrow="How it works" title="Healthcare made simple with smarter appointment scheduling." titleClassName="max-w-[790px]" />
                   <div className="flex flex-col gap-9 lg:w-[387px] lg:shrink-0 lg:justify-end lg:self-stretch">
                      <p className="max-w-[380px] text-[16px] leading-[normal] tracking-[0.02em] text-content-tertiary">
-                        Delve high-quality consultations to patients<br className="hidden lg:block" /> wherever they are.
+                        Coordinate doctor appointments for patients<br className="hidden lg:block" /> wherever they are.
                      </p>
                      <div>
                         <Button variant="figma-primary" onClick={handleHeroCta}>{isPatient ? 'Book Now' : 'Register'}</Button>
@@ -557,7 +557,7 @@ const HowItWorksFlow: React.FC = () => {
                                  />
                               ))}
                            </div>
-                           <span className="flex-1 font-inter text-[16px] leading-[normal] text-ink-800">&lt;15 Min Average Wait Time</span>
+                           <span className="flex-1 font-inter text-[16px] leading-[normal] text-ink-800">Live estimated waiting time</span>
                         </div>
                      )}
                   </div>

@@ -100,7 +100,7 @@ const App: React.FC = () => {
   }, []);
 
   // Auth & Modal State
-  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(() => getInitialPath()==='/login');
   const [loginModalMode, setLoginModalMode] = useState<'login' | 'signup'>('login');
   const [pendingAction, setPendingAction] = useState<'NONE' | 'BOOKING'>('NONE');
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -209,6 +209,8 @@ const App: React.FC = () => {
     setActiveRxPatient(null);
     navigate('/doctor/serial-manager');
   };
+
+  useEffect(()=>{if(!authLoading && !authRole && currentPath==='/login') {setLoginModalMode('login');setIsLoginModalOpen(true);}},[currentPath,authLoading,authRole]);
 
   const redirect = !authLoading ? routeRedirect(currentPath, authRole) : null;
   useEffect(() => {
