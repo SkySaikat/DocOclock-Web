@@ -75,7 +75,7 @@ export const DoctorRevealCard: React.FC<DoctorRevealCardProps> = ({
                   <span className="relative block h-4 w-4">
                      <img src="/assets/figma/icon-star.svg" alt="" aria-hidden="true" className="absolute left-[2.45%] top-0 h-[90.45%] w-[95.1%]" />
                   </span>
-                  <span>{rating || '4.5'}</span>
+                  <span>{rating || 'No reviews'}</span>
                </div>
             </div>
 

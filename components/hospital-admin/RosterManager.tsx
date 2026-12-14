@@ -106,7 +106,7 @@ export const RosterManager: React.FC<RosterManagerProps> = ({ roster, searchResu
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1">
                       <Star size={10} className="fill-amber-400 text-amber-400" />
-                      <span className="text-[10px] font-bold text-ink-500">{doc.rating || '5.0'}</span>
+                      <span className="text-[10px] font-bold text-ink-500">{doc.rating || 'No reviews'}</span>
                     </div>
                   </div>
                   <div className="flex items-center justify-between border-t border-ink-50 pt-1 mt-1">

@@ -86,7 +86,7 @@ export const DoctorCard: React.FC<DoctorCardProps> = ({
                     </div>
                     <div className="flex items-center gap-1 shrink-0 pt-0.5">
                         <Star size={13} className="text-amber-500 fill-amber-500" />
-                        <span className="text-[13px] font-bold text-ink-800">{doctor.rating || '4.5'}</span>
+                        <span className="text-[13px] font-bold text-ink-800">{doctor.rating || 'No reviews'}</span>
                     </div>
                 </div>
             </div>
@@ -129,7 +129,7 @@ export const DoctorCard: React.FC<DoctorCardProps> = ({
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                         <Star size={14} className="text-amber-500 fill-amber-500" />
-                        <span className="text-[13px] font-bold text-ink-800">{doctor.rating || '4.5'}</span>
+                        <span className="text-[13px] font-bold text-ink-800">{doctor.rating || 'No reviews'}</span>
                     </div>
                 </div>
 

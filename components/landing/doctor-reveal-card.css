@@ -176,3 +176,5 @@
 
 /* Keep the booking action visible without requiring hover on any device. */
 .dcf { --dcf-p: 1; }
+
+.dcf .dcf__cta { pointer-events: auto; }

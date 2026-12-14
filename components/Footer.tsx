@@ -13,7 +13,6 @@ interface FooterProps {
 }
 
 export const Footer: React.FC<FooterProps> = ({ onNavigate, onRegister, onLogin }) => {
-  const [email, setEmail] = useState('');
   const { ref: ctaRef, inView } = useInView<HTMLDivElement>(0.3);
   const rise = (i: number) => ({ className: inView ? 'dc-rise' : 'opacity-0', style: { '--i': i * 1.6 } as React.CSSProperties });
 
@@ -45,8 +44,8 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onRegister, onLogin 
           />
         </div>
         <div className="flex w-full flex-col items-center gap-9">
-          <p {...rise(1)} className={`${rise(1).className} text-[16px] leading-[normal] tracking-[0.02em] text-content-tertiary md:max-w-[808px]`}>
-            Book verified doctors, track your live queue, and manage prescriptions — all from one account.
+          <p {...rise(1)} className={`${rise(1).className} text-[16px] leading-[normal] tracking-[0.02em] text-slate-300 md:max-w-[808px]`}>
+            Find listed doctors, track your live queue, and manage prescriptions — all from one account.
           </p>
           <div {...rise(2)} className={`${rise(2).className} flex flex-col items-center justify-center gap-3 sm:flex-row sm:gap-4`}>
             {onRegister ? (
@@ -91,34 +90,22 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onRegister, onLogin 
               <img src="/assets/figma/logo-mark.svg" alt="" className="h-[50px] w-[50px]" />
               <span className="font-inter text-[28px] leading-[normal] text-white">Dococlock</span>
             </div>
-            <p className="text-[16px] leading-[normal] tracking-[0.02em] text-content-tertiary">
-              Dococlock is a doctor-appointment platform that helps patients find BMDC-verified doctors,
+            <p className="text-[16px] leading-[normal] tracking-[0.02em] text-slate-300">
+              Dococlock is a doctor-appointment platform that helps patients find doctors and review their BMDC details,
               track their live queue position, and manage digital prescriptions in one place.
             </p>
           </div>
           <div className="flex w-full shrink-0 flex-col gap-7 md:w-[492px]">
-            <p className="text-[16px] leading-[normal] tracking-[0.02em] text-content-tertiary">
-              "Subscribe to receive appointment reminders, health tips, and product updates."
+            <p className="text-[16px] leading-[normal] tracking-[0.02em] text-slate-300">
+              Find doctors, learn how booking works, or contact the platform team.
             </p>
-            <form
-              onSubmit={(e) => { e.preventDefault(); setEmail(''); }}
-              className="flex w-full items-center justify-between rounded-full bg-white py-1 pl-4 pr-1"
-            >
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Email Address"
-                aria-label="Email address"
-                className="min-w-0 flex-1 bg-transparent font-inter text-[16px] text-[#2b2929] outline-none placeholder:text-[#2b2929]"
-              />
-              <Button variant="figma-gradient" type="submit">Subscribe</Button>
-            </form>
+            <nav aria-label="Website information" className="flex flex-wrap gap-5 text-white">
+              <a href="/patient/doctors">Find doctors</a><a href="/about-us">About us</a><a href="/for-doctors">For doctors</a><a href="/contact-us">Contact</a><a href="/website.md">Website guide</a>
+            </nav>
           </div>
         </div>
 
-        <p className="text-center text-[16px] leading-[normal] tracking-[0.02em] text-content-tertiary md:text-left">
+        <p className="text-center text-[16px] leading-[normal] tracking-[0.02em] text-slate-300 md:text-left">
           © {new Date().getFullYear()} Dococlock. All rights reserved.
         </p>
       </div>
