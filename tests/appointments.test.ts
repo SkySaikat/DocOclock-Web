@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {clinicDate,effectiveStatus,isLiveAppointment,queueEstimate,doctorDisplayName,consultationMinutes} from '../utils/appointments';
-import {routeRedirect,isDoctorProfilePath} from '../utils/routes';
+import {routeRedirect,isDoctorProfilePath,normalizePath} from '../utils/routes';
 import type {Appointment} from '../types';
 const now=new Date('2026-12-14T14:09:00Z');
 const app=(props:Partial<Appointment>={}):Appointment=>({id:'mine',patientId:'patient',patientName:'QA',patientPhone:'',doctorId:'doctor',doctorName:'QA Doctor',hospitalId:'chamber',date:'2026-12-14',time:'17:00 - 21:00',status:'waiting',serialNumber:9,cancelledAt:null,completedAt:null,arrivalTime:null,consultationStartTime:null,consultationEndTime:null,...props});
@@ -38,6 +38,7 @@ describe('queue lifecycle and time',()=>{
  });
 });
 describe('role routing',()=>{
+ it('accepts static hosting trailing slashes',()=>{expect(normalizePath('/patient/doctors/')).toBe('/patient/doctors');expect(routeRedirect('/patient/doctors/')).toBeNull();expect(normalizePath('/')).toBe('/');});
  it('never mistakes dashboard names for public doctor IDs',()=>{
   expect(isDoctorProfilePath('/doctor/dashboard')).toBe(false);
   expect(routeRedirect('/doctor/dashboard','PATIENT')).toBe('/patient/home');

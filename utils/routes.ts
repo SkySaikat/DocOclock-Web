@@ -1,7 +1,9 @@
+export const normalizePath=(path:string)=>(path.replace(/\/+$/, '') || '/');
 const homes: Record<string, string> = { PATIENT: '/patient/home', DOCTOR: '/doctor/dashboard', ASSISTANT: '/assistant/dashboard', SUPER_ADMIN: '/admin/dashboard', HOSPITAL_ADMIN: '/hospital-admin/dashboard', BRANCH_MANAGER: '/branch-manager/dashboard' };
 export const roleHome = (role?: string) => role ? homes[role] || '/' : '/';
 export const isDoctorProfilePath = (path: string) => /^\/doctor\/[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(path);
 export function routeRedirect(path: string, role?: string): string | null {
+  path=normalizePath(path);
   if (isDoctorProfilePath(path)) return null;
   let required: string | undefined;
   if (path.startsWith('/doctor/')) required = 'DOCTOR';

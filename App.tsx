@@ -1,6 +1,6 @@
 import { SeoMetadata } from './components/SeoMetadata';
 import { AccountRecovery } from './views/patient/AccountRecovery';
-import { routeRedirect, roleHome, isDoctorProfilePath as matchesDoctorProfile } from './utils/routes';
+import { normalizePath, routeRedirect, roleHome, isDoctorProfilePath as matchesDoctorProfile } from './utils/routes';
 import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { Layout } from './components/Layout';
 import { LoginModal } from './components/auth/LoginModal';
@@ -60,7 +60,7 @@ const App: React.FC = () => {
   const { profile, userRole: authRole, loading: authLoading, logout: authLogout, login: authLogin } = useAuth();
   // Initialize from the actual browser URL so direct navigation (e.g. /admin-login) works
   const getInitialPath = () => {
-    const path = window.location.pathname;
+    const path = normalizePath(window.location.pathname);
     // Capacitor/index.html fallback
     return (!path || path === '/index.html') ? '/' : path;
   };
@@ -92,7 +92,7 @@ const App: React.FC = () => {
       setIsLoginModalOpen(false);
       setSelectedDoctor(null);
       setActiveAppointmentId(null);
-      const path = window.location.pathname;
+      const path = normalizePath(window.location.pathname);
       setCurrentPath(!path || path === '/index.html' ? '/' : path);
     };
     window.addEventListener('popstate', handlePopState);
