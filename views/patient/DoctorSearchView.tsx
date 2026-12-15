@@ -3,7 +3,7 @@ import { Search, X, ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal } 
 import { SortMenu } from '../../components/dashboard';
 import { useMenu } from '../../components/patient/DsTable';
 import { Doctor } from '../../types';
-import { fetchDoctors } from '../../storage';
+import { fetchDoctors, getCachedDoctors } from '../../storage';
 import { DoctorCard } from '../../components/ui/DoctorCard';
 import { DepartmentPicker } from '../../components/patient/DepartmentPicker';
 import { DoctorFilter, decodeFilter, getFilterLabel, specialtyMatchesFilter } from '../../utils/departments';
@@ -37,8 +37,9 @@ export const DoctorSearchView: React.FC<DoctorSearchViewProps> = ({
     const [selectedExperience, setSelectedExperience] = useState(0);
     const [isTypeOpen, setIsTypeOpen] = useState(false);
     const [isExpOpen, setIsExpOpen] = useState(false);
-    const [doctors, setDoctors] = useState<Doctor[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
+    const [doctors, setDoctors] = useState<Doctor[]>(()=>getCachedDoctors() || []);
+    const [isLoading, setIsLoading] = useState(()=>!getCachedDoctors());
+    const [directoryError,setDirectoryError]=useState(false);
     // Figma List Page 396:12430: "Sort By Recommendation" + numbered pagination (presentational over the filtered list).
     const [sortBy, setSortBy] = useState<SortKey>('recommended');
     const [page, setPage] = useState(1);
@@ -52,7 +53,7 @@ export const DoctorSearchView: React.FC<DoctorSearchViewProps> = ({
     }, [initialCategory]);
 
     useEffect(() => {
-        fetchDoctors().then(setDoctors).catch((err) => console.error('Error fetching doctors:', err)).finally(() => setIsLoading(false));
+        fetchDoctors().then(setDoctors).catch(()=>setDirectoryError(true)).finally(()=>setIsLoading(false));
     }, []);
 
     const specialtyStem = (s: string) => s.toLowerCase().replace(/ologist$|ician$|ology$|ics$|ist$|ian$|y$/, '').slice(0, 6);
@@ -151,7 +152,7 @@ export const DoctorSearchView: React.FC<DoctorSearchViewProps> = ({
 
             <div className="flex items-center justify-between gap-3">
                 <p className="text-ds-paragraph text-content-primary" aria-live="polite">
-                    {isLoading ? 'Finding doctors...' : `Showing ${from}-${to} of ${sorted.length} results`}
+                    {isLoading ? 'Finding doctors...' : directoryError ? 'Directory unavailable' : `Showing ${from}-${to} of ${sorted.length} results`}
                 </p>
                 <div ref={sortMenu.ref} className="relative">
                     <button type="button" aria-haspopup="menu" aria-expanded={sortMenu.open} onClick={() => sortMenu.setOpen(o => !o)} className="flex h-12 items-center gap-6 rounded-full border border-ink-100 px-3 text-ds-paragraph text-content-primary">
@@ -165,7 +166,7 @@ export const DoctorSearchView: React.FC<DoctorSearchViewProps> = ({
                 <div className="flex flex-col items-center justify-center gap-4 py-24">
                     <div className="size-10 animate-spin rounded-full border-4 border-primary-100 border-t-primary-500" />
                 </div>
-            ) : pageDoctors.length > 0 ? (
+            ) : directoryError ? (<p role="alert">Doctors could not be loaded. <button className="underline" onClick={()=>{setIsLoading(true);setDirectoryError(false);fetchDoctors().then(setDoctors).catch(()=>setDirectoryError(true)).finally(()=>setIsLoading(false));}}>Retry</button></p>) : pageDoctors.length > 0 ? (
                 <div className="grid grid-cols-1 justify-items-center gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
                     {pageDoctors.map((doc) => (
                         <DoctorCard

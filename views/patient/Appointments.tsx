@@ -23,7 +23,7 @@ const useAppointmentsLogic = (onNavigate: (path: string) => void, overridePatien
    const [loadError,setLoadError]=useState(false);
    const [refresh, setRefresh] = useState(0);
    const [rawAppointments, setRawAppointments] = useState<any[]>([]);
-   const [isLoading, setIsLoading] = useState(false);
+   const [isLoading, setIsLoading] = useState(true);
    const [cancellingAppId, setCancellingAppId] = useState<string | null>(null);
    const [statusFilter, setStatusFilter] = useState<'all' | 'upcoming' | 'completed' | 'cancelled'>('upcoming');
    const [timeFilter, setTimeFilter] = useState<'today' | 'week' | 'month' | 'year' | 'all'>('all');

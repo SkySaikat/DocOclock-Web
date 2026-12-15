@@ -8,7 +8,7 @@ import { EarningCard } from '../../components/doctor/overview/EarningCard';
 import { DoctorStorage, fetchAppointmentCountInRange } from '../../storage';
 import { Appointment } from '../../types';
 
-import { getLocalISODate } from '../../utils/date';
+import { getLocalISODate, getWeekdayNumber } from '../../utils/date';
 import { compareTimeStrings } from '../../utils/timeComparison';
 import { DoctorTabBar } from '../../components/doctor/DoctorTabBar';
 
@@ -21,20 +21,21 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
   const doctorId = doctor?.id;
   const [hospitals, setHospitals] = useState<any[]>([]);
   const [selectedHospitalId, setSelectedHospitalId] = useState<string | null>(null);
+  const [loadError,setLoadError]=useState(false);
   const [isResolving, setIsResolving] = useState(true);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [monthCount, setMonthCount] = useState(0);
   const [progressionPct, setProgressionPct] = useState<number | null>(null);
   const today = getLocalISODate();
 
-  const fetchData = async () => {
+  const fetchData = async (background=false) => {
     if (!doctorId) return;
-    setIsResolving(true);
+    if(!background)setIsResolving(true);
+    setLoadError(false);
 
     try {
       const { fetchDoctorChambers, fetchAppointments } = await import('../../storage');
-      const chambers = await fetchDoctorChambers(doctorId);
-      const allTodayApps = await fetchAppointments({ doctorId, date: today });
+      const [chambers,allTodayApps] = await Promise.all([fetchDoctorChambers(doctorId),fetchAppointments({ doctorId, date: today })]);
       setAppointments(allTodayApps);
 
       if (!chambers || chambers.length === 0) {
@@ -47,15 +48,15 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
       setHospitals(chambers);
 
       // Dynamic selection logic
-      const todayWeekday = new Date().getDay(); // 0-6
+      const todayWeekday = getWeekdayNumber(today); // 0-6
       const scheduledToday = chambers.filter((c: any) =>
         c.schedule && c.schedule.some((s: any) => s.day === todayWeekday)
       );
 
       if (scheduledToday.length === 0) {
-        setSelectedHospitalId(null);
+        setSelectedHospitalId(previous => (chambers.some(c=>c.id===previous)?previous:null) || chambers.find(c=>allTodayApps.some(a=>a.hospitalId===c.id))?.id || chambers[0].id);
       } else if (scheduledToday.length === 1) {
-        setSelectedHospitalId(scheduledToday[0].id);
+        setSelectedHospitalId(previous => chambers.some(c=>c.id===previous)?previous:scheduledToday[0].id);
       } else {
         // Multiple matches: Pick by earliest appointment or highest waiting count
         const doctorTodayApps = allTodayApps.filter(
@@ -68,7 +69,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
 
         scheduledToday.forEach((chamber: any) => {
           const chamberApps = doctorTodayApps.filter(a => String(a.hospitalId) === String(chamber.id));
-          const waiting = chamberApps.filter(a => a.status === 'waiting').length;
+          const waiting = chamberApps.filter(a => ['waiting','late'].includes(a.status)).length;
 
           // Sort apps by time to find the earliest
           const sortedApps = [...chamberApps].sort((a, b) => compareTimeStrings(a.time, b.time));
@@ -85,9 +86,10 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
             }
           }
         });
-        setSelectedHospitalId(bestMatchId);
+        setSelectedHospitalId(previous => chambers.some(c=>c.id===previous)?previous:bestMatchId);
       }
     } catch (error) {
+      setLoadError(true);
       console.error('Failed to fetch dashboard data:', error);
     } finally {
       setIsResolving(false);
@@ -104,16 +106,20 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
       return;
     }
 
-    fetchData();
-  }, [doctorId, onNavigate, today]);
+    void fetchData();
+    const refresh=()=>{void fetchData(true);};
+    const timer=setInterval(refresh,15000);
+    window.addEventListener('focus',refresh);
+    window.addEventListener('dococlock-data-changed',refresh);
+    return ()=>{clearInterval(timer);window.removeEventListener('focus',refresh);window.removeEventListener('dococlock-data-changed',refresh);};
+  }, [doctorId, today]);
 
   // This-month vs. last-month appointment volume, for the "Progression" stat.
   useEffect(() => {
     if (!doctorId) return;
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
-    const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString().slice(0, 10);
-    const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0).toISOString().slice(0, 10);
+    const monthStart=today.slice(0,7)+'-01';
+    const lastMonthEnd=new Date(Date.parse(monthStart+'T00:00:00Z')-86400000).toISOString().slice(0,10);
+    const lastMonthStart=lastMonthEnd.slice(0,7)+'-01';
 
     (async () => {
       const [thisMonth, lastMonth] = await Promise.all([
@@ -139,9 +145,9 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
     : [];
 
   // STATISTICS (Strictly Scoped to filteredAppointments)
-  const activeFiltered = filteredAppointments.filter(a => a.status !== 'cancelled');
+  const activeFiltered = filteredAppointments.filter(a => !['cancelled','expired','no_show'].includes(a.status));
   const totalPatients = activeFiltered.length;
-  const waitingCount = filteredAppointments.filter(a => a.status === 'waiting').length;
+  const waitingCount = filteredAppointments.filter(a => ['waiting','late'].includes(a.status)).length;
   const consultingCount = filteredAppointments.filter(a => a.status === 'consulting').length;
   const finishedCount = filteredAppointments.filter(a => a.status === 'completed').length;
   const cancelledCount = filteredAppointments.filter(a => a.status === 'cancelled').length;
@@ -155,6 +161,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
     // Figma "Doctor Overview" (339:17421 / phone 572:25777): Welcome header + hospital pill, then the Queue Manage Row.
     // Page background + gutters come from Layout; root font is Instrument Sans (Inter only where the spec says so).
     <div className="flex animate-fade-in flex-col gap-6 font-display">
+      {loadError && <p role="alert" className="text-red-700">Dashboard could not be refreshed. <button onClick={()=>void fetchData()} className="underline">Retry</button></p>}
       {onNavigate && <DoctorTabBar currentPath="/doctor/dashboard" onNavigate={onNavigate} />}
 
       {/* DASHBOARD HEADER — "Welcome" + subtitle (desktop) and the hospital switcher pill (absolute at the right on desktop, beside the title on phone) */}
@@ -173,7 +180,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
             hospitals={hospitals}
             selectedId={selectedHospitalId}
             selectedName={selectedHospitalName}
-            getCount={id => doctorTodayAppointments.filter(a => String(a.hospitalId) === id && a.status !== 'cancelled').length}
+            getCount={id => doctorTodayAppointments.filter(a => String(a.hospitalId) === id && !['cancelled','expired','no_show'].includes(a.status)).length}
             onSelect={setSelectedHospitalId}
           />
         )}

@@ -1,3 +1,4 @@
+import { scheduleDay } from './utils/date';
 import { effectiveStatus, doctorDisplayName } from './utils/appointments';
 
 import { Patient, Doctor, Appointment, Prescription, MedicineAlert, UserRole, AppointmentStatus } from './types';
@@ -535,14 +536,9 @@ export async function fetchDoctorChambers(doctorId: string): Promise<PracticeCha
 
     if (chambersError) throw chambersError;
 
-    const dayMap: Record<string, number> = {
-      'Sunday': 0, 'Monday': 1, 'Tuesday': 2, 'Wednesday': 3, 'Thursday': 4, 'Friday': 5, 'Saturday': 6,
-      'Sun': 0, 'Mon': 1, 'Tue': 2, 'Wed': 3, 'Thu': 4, 'Fri': 5, 'Sat': 6
-    };
-
     return (chambersData || []).map(c => {
       const schedule: WeeklyDaySchedule[] = (c.schedules || []).map((s: any) => ({
-        day: dayMap[s.day_of_week] ?? 0,
+        day: scheduleDay(s.day_of_week),
         startTime: s.start_time,
         endTime: s.end_time,
         dailyLimit: s.max_patients
@@ -553,7 +549,7 @@ export async function fetchDoctorChambers(doctorId: string): Promise<PracticeCha
         hospitalName: c.hospital_name,
         address: c.address,
         feeNormal: c.consultation_fee,
-        feeReport: c.fee_report || Math.floor(c.consultation_fee * 0.6),
+        feeReport: c.fee_report ?? null,
         schedule,
         scheduleDays: schedule.map(s => s.day),
         dailyBookingLimit: c.daily_booking_limit || 30,
@@ -563,7 +559,7 @@ export async function fetchDoctorChambers(doctorId: string): Promise<PracticeCha
     });
   } catch (error) {
     console.error('Error fetching chambers:', error);
-    return [];
+    throw new Error('Chambers could not be loaded. Please retry.');
   }
 }
 
@@ -655,7 +651,15 @@ export async function deleteChamberFromSupabase(chamberId: string) {
 
 // --- Supabase Profiles (Doctors) ---
 
+let directoryCache: {data: Doctor[]; at: number} | null=null;
+let directoryRequest: Promise<Doctor[]> | null=null;
+export const getCachedDoctors=()=>directoryCache && Date.now()-directoryCache.at<60000 ? directoryCache.data : null;
 export async function fetchDoctors(): Promise<Doctor[]> {
+  const cached=getCachedDoctors(); if(cached) return cached;
+  if(!directoryRequest) directoryRequest=loadDoctorDirectory().then(data=>{directoryCache={data,at:Date.now()};return data;}).finally(()=>{directoryRequest=null;});
+  return directoryRequest;
+}
+async function loadDoctorDirectory(): Promise<Doctor[]> {
   try {
     console.log('[DEBUG] fetchDoctors: Fetching profiles with role DOCTOR strictly using supabase-js...');
 
@@ -672,6 +676,7 @@ export async function fetchDoctors(): Promise<Doctor[]> {
 
     console.log(`[DEBUG] fetchDoctors: Success. Received ${doctorsData?.length || 0} profiles.`);
 
+    if(!doctorsData?.length) return [];
     const {data: directoryChambers, error: chamberError} = await supabase.from('chambers').select('id,doctor_id,hospital_name,address,consultation_fee').in('doctor_id', (doctorsData || []).map(d => d.id));
     if(chamberError) throw chamberError;
     return (doctorsData || []).map((d: any) => ({
@@ -695,7 +700,7 @@ export async function fetchDoctors(): Promise<Doctor[]> {
     if (err.message === 'Failed to fetch') {
       console.error('[CORS] Connection blocked. Origin:', window.location.origin, 'Target:', import.meta.env.VITE_SUPABASE_URL);
     }
-    return [];
+    throw new Error('Doctor directory could not be loaded. Please retry.');
   }
 }
 
@@ -728,6 +733,7 @@ export function mapAppointment(row: any): Appointment {
       status: effectiveStatus(row.status, row.appointment_date),
       paymentStatus: row.payment_status || 'unpaid',
       serialNumber: row.serial_number,
+      bookingSlotNumber: row.booking_slot_number,
       isReserved: row.is_reserved,
       isVisibleToPatient: row.is_visible_to_patient,
       category: row.category,
@@ -774,7 +780,7 @@ export async function fetchAppointments(filters?: { id?: string; doctorId?: stri
 /** Lightweight count-only query (no row fetch) for a doctor's appointments in a date range — used for "this month" style stat cards. */
 export async function fetchAppointmentCountInRange(doctorId: string, hospitalId: string | null, startDate: string, endDate: string): Promise<number> {
   try {
-    let query = supabase.from('appointments').select('*', { count: 'exact', head: true }).eq('doctor_id', doctorId).gte('appointment_date', startDate).lte('appointment_date', endDate);
+    let query = supabase.from('appointments').select('*', { count: 'exact', head: true }).eq('doctor_id', doctorId).gte('appointment_date', startDate).lte('appointment_date', endDate).not('status','in','(cancelled,expired,no_show)');
     if (hospitalId) query = query.eq('hospital_id', hospitalId);
     const { count, error } = await query;
     if (error) throw error;

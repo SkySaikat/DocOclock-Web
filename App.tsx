@@ -230,8 +230,9 @@ const App: React.FC = () => {
     }
   }, [profile, authRole, authLoading]);
 
+  const publicPage=['/','/index.html','/patient/home','/patient/doctors','/about-us','/for-doctors','/contact-us','/hospitals','/doctor-login','/login','/forgot-password'].includes(currentPath) || matchesDoctorProfile(currentPath);
   const renderView = () => {
-    if (authLoading || redirect) return <PageLoader />;
+    if ((authLoading && !publicPage) || redirect) return <PageLoader />;
     if (currentPath === '/reset-password') return <AccountRecovery reset />;
     if (currentPath === '/forgot-password') return <AccountRecovery />;
     const isPatient = userRole === UserRole.PATIENT;
@@ -457,6 +458,7 @@ const App: React.FC = () => {
     else if (userRole === UserRole.BRANCH_MANAGER) navigate('/');
   };
 
+  if(authLoading && !publicPage) return <PageLoader/>;
   return (
     <Layout
       userRole={userRole}

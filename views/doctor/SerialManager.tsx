@@ -1,3 +1,4 @@
+import {queueOrder} from '../../utils/appointments';
 import {supabase} from '../../supabase';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Appointment, AppointmentStatus } from '../../types';
@@ -7,7 +8,7 @@ import {
    fetchAppointments, upsertAppointment,
    fetchQueueSession, upsertQueueSession,
    QueueSessionStatus, DoctorSessionMeta, DEFAULT_SESSION_META,
-   assignPatientToReservedSlot, createNotification
+   assignPatientToReservedSlot
 } from '../../storage';
 import { getLocalISODate } from '../../utils/date';
 import { useGoogleCalendar } from '../../hooks/useGoogleCalendar';
@@ -222,19 +223,6 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
 
          // Notify patients via in-app notifications + Google Calendar
          if (localDelay > 0 && filteredAppointments.length > 0) {
-           const affectedApps = filteredAppointments.filter(a => a.status === 'waiting' || a.status === 'consulting');
-           affectedApps.forEach(a => {
-             if (a.patientId && a.patientId !== 'RESERVED') {
-               createNotification({
-                 recipient_id: a.patientId,
-                 title: `Doctor Running ${localDelay} Min Late`,
-                 body: `${doctor?.name || 'Your doctor'} will be ${localDelay} minutes late. Your serial #${a.serialNumber} has been updated.`,
-                 type: 'delay_alert',
-                 link: '/live-serial',
-                 metadata: { appointment_id: a.id, delay_minutes: localDelay },
-               });
-             }
-           });
            syncDelay(
              filteredAppointments
                .filter(a => a.status === 'waiting' || a.status === 'consulting')
@@ -349,8 +337,8 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
       }
 
       const consulting = list.filter(a => a.status === 'consulting');
-      const waitingAll = list.filter(a => a.status === 'waiting').sort((a, b) => (a.serialNumber || 0) - (b.serialNumber || 0));
-      const late = list.filter(a => a.status === 'late').sort((a, b) => (a.serialNumber || 0) - (b.serialNumber || 0));
+      const waitingAll = list.filter(a => a.status === 'waiting').sort(queueOrder);
+      const late = list.filter(a => a.status === 'late').sort(queueOrder);
       const finished = list.filter(a => a.status === 'completed' || a.status === 'cancelled')
          .sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
 
@@ -487,7 +475,7 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
          // Prioritize Waitlist over Late list
          const nextWaiting = filteredAppointments
             .filter(a => a.status === 'waiting' && !a.isReserved)
-            .sort((a, b) => a.serialNumber - b.serialNumber)[0];
+            .sort(queueOrder)[0];
 
          if (nextWaiting) {
             await updateAppStatus(nextWaiting.id, 'consulting');
@@ -495,7 +483,7 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
             // If no normal waiting, check late list
             const nextLate = filteredAppointments
                .filter(a => a.status === 'late' && !a.isReserved)
-               .sort((a, b) => a.serialNumber - b.serialNumber)[0];
+               .sort(queueOrder)[0];
 
             if (nextLate) {
                await updateAppStatus(nextLate.id, 'consulting');

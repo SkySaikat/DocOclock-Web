@@ -146,7 +146,7 @@ export const DoctorLanding: React.FC<DoctorLandingProps> = ({ onNavigate }) => {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
           {[
-            { icon: Users, title: "Reach More Patients", desc: "Showcase your profile to millions of patients across the country." },
+            { icon: Users, title: "Reach More Patients", desc: "Let patients find your profile, chamber locations and appointment availability." },
             { icon: TrendingUp, title: "Reduce No-Shows", desc: "Manage appointments and keep patients informed with live serial tracking." },
             { icon: Stethoscope, title: "Digital Rx", desc: "Issue professional printed prescriptions using customizable templates." }
           ].map((item, idx) => (

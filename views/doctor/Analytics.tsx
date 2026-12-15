@@ -7,7 +7,7 @@ import { EarningCard } from '../../components/doctor/overview/EarningCard';
 import { DoctorStorage, fetchAppointments, fetchDoctorChambers } from '../../storage';
 import { Appointment, AppointmentStatus } from '../../types';
 
-import { getLocalISODate } from '../../utils/date';
+import { getLocalISODate, hourLabel, getWeekdayNumber } from '../../utils/date';
 import { DoctorTabBar } from '../../components/doctor/DoctorTabBar';
 
 export const DoctorAnalytics: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNavigate }) => {
@@ -56,29 +56,17 @@ export const DoctorAnalytics: React.FC<{ onNavigate?: (path: string) => void }> 
             String(a.hospitalId) === String(selectedHospitalId)
          );
 
-      // Then filter by time range
-      const filteredApps = hospitalFiltered.filter(a => {
-         const appDate = new Date(a.date);
-         if (timeFilter === 'today') return a.date === todayStr;
-         if (timeFilter === 'week') {
-            const weekAgo = new Date();
-            weekAgo.setDate(now.getDate() - 7);
-            return appDate >= weekAgo;
-         }
-         if (timeFilter === 'month') {
-            const monthAgo = new Date();
-            monthAgo.setMonth(now.getMonth() - 1);
-            return appDate >= monthAgo;
-         }
-         return true; // Year or All
-      });
+      // Calendar periods use clinic dates, not the viewer's timezone.
+      const weekStart=new Date(Date.parse(todayStr+'T00:00:00Z')-getWeekdayNumber(todayStr)*86400000).toISOString().slice(0,10);
+      const start=timeFilter==='today'?todayStr:timeFilter==='week'?weekStart:timeFilter==='month'?todayStr.slice(0,7)+'-01':todayStr.slice(0,4)+'-01-01';
+      const filteredApps=hospitalFiltered.filter(a=>a.date>=start && a.date<=todayStr);
 
       // Trend Data Grouping (Exclude cancelled from active counts, only completed for revenue)
       const trendMap = new Map<string, { name: string, patients: number, revenue: number }>();
       filteredApps.forEach(a => {
-         if (a.status === 'cancelled') return;
+         if (['cancelled','expired','no_show'].includes(a.status)) return;
          let key = a.date;
-         if (timeFilter === 'today') key = a.time.split(':')[0] + (a.time.includes('PM') ? ' PM' : ' AM');
+         if (timeFilter === 'today') key = hourLabel(a.time);
 
          const existing = trendMap.get(key) || { name: key, patients: 0, revenue: 0 };
          existing.patients += 1;
@@ -99,8 +87,8 @@ export const DoctorAnalytics: React.FC<{ onNavigate?: (path: string) => void }> 
       // Peak Hours (Exclude cancelled)
       const hourMap = new Map<string, number>();
       filteredApps.forEach(a => {
-         if (a.status === 'cancelled') return;
-         const hour = a.time.split(':')[0] + (a.time.includes('PM') ? ' PM' : ' AM');
+         if (['cancelled','expired','no_show'].includes(a.status)) return;
+         const hour = hourLabel(a.time);
          hourMap.set(hour, (hourMap.get(hour) || 0) + 1);
       });
       const peakData = Array.from(hourMap.entries()).map(([name, traffic]) => ({ name, traffic }));
@@ -122,13 +110,13 @@ export const DoctorAnalytics: React.FC<{ onNavigate?: (path: string) => void }> 
       // otherwise they had already visited before and count as "returning".
       const firstApptDateByPatient = new Map<string, string>();
       appointments
-         .filter(a => String(a.doctorId) === String(currentDoctorId) && a.status !== 'cancelled')
+         .filter(a => String(a.doctorId) === String(currentDoctorId) && !['cancelled','expired','no_show'].includes(a.status))
          .forEach(a => {
             const existing = firstApptDateByPatient.get(a.patientId);
             if (!existing || a.date < existing) firstApptDateByPatient.set(a.patientId, a.date);
          });
 
-      const patientsInWindow = new Set<string>(filteredApps.filter(a => a.status !== 'cancelled').map(a => a.patientId));
+      const patientsInWindow = new Set<string>(filteredApps.filter(a => !['cancelled','expired','no_show'].includes(a.status)).map(a => a.patientId));
       let newPatientCount = 0;
       let returningPatientCount = 0;
       patientsInWindow.forEach(patientId => {
@@ -142,14 +130,14 @@ export const DoctorAnalytics: React.FC<{ onNavigate?: (path: string) => void }> 
       const returningPatientPct = demographicsTotal > 0 ? 100 - newPatientPct : 0;
 
       // Figma cards (257:10189): monthly patients (scope-filtered, current year), weekday load, hour load, statuses, earnings.
-      const active = filteredApps.filter(a => a.status !== 'cancelled');
+      const active = filteredApps.filter(a => !['cancelled','expired','no_show'].includes(a.status));
       const thisYear = now.getFullYear();
       const monthly = MONTHS.map((label, m) => {
-         const inMonth = hospitalFiltered.filter(a => a.status !== 'cancelled' && new Date(a.date).getFullYear() === thisYear && new Date(a.date).getMonth() === m);
+         const inMonth = hospitalFiltered.filter(a => !['cancelled','expired','no_show'].includes(a.status) && new Date(a.date).getFullYear() === thisYear && new Date(a.date).getMonth() === m);
          return { label, value: inMonth.length, done: inMonth.filter(a => a.status === 'completed').length, revenue: inMonth.filter(a => a.paymentStatus === 'paid').reduce((t, a) => t + (a.fee || 0), 0) };
       });
       const weekday = WEEKDAYS.map((label, d) => {
-         const onDay = active.filter(a => new Date(a.date).getDay() === d);
+         const onDay = active.filter(a => getWeekdayNumber(a.date) === d);
          return { label, value: onDay.length, done: onDay.filter(a => a.status === 'completed').length, revenue: onDay.filter(a => a.paymentStatus === 'paid').reduce((t, a) => t + (a.fee || 0), 0) };
       });
       const hours = peakData

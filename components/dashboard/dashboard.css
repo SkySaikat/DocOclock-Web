@@ -58,3 +58,6 @@
     animation: none;
   }
 }
+
+/* Route changes must not wash out all page text. */
+.ds-route-dissolve { animation: none; }

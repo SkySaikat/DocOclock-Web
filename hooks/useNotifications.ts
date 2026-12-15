@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../supabase';
 
 export interface AppNotification {
@@ -16,20 +16,20 @@ export interface AppNotification {
 export const useNotifications = (recipientId: string | undefined) => {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const recipientRef=useRef(recipientId);recipientRef.current=recipientId;
+  const requestRef=useRef(0);
   const [loading, setLoading] = useState(false);
 
   const fetchNotifications = useCallback(async () => {
     if (!recipientId) return;
+    const request=++requestRef.current;
     try {
-      const { data } = await supabase
-        .from('notifications')
-        .select('*')
-        .eq('recipient_id', recipientId)
-        .order('created_at', { ascending: false })
-        .limit(50);
-      const list = data || [];
-      setNotifications(list);
-      setUnreadCount(list.filter((n: AppNotification) => !n.is_read).length);
+      const [rows,countResult]=await Promise.all([
+        supabase.from('notifications').select('*').eq('recipient_id',recipientId).order('created_at',{ascending:false}).limit(50),
+        supabase.from('notifications').select('id',{count:'exact',head:true}).eq('recipient_id',recipientId).eq('is_read',false)
+      ]);
+      if(rows.error || countResult.error || recipientRef.current!==recipientId || request!==requestRef.current)return;
+      setNotifications(rows.data || []);setUnreadCount(countResult.count || 0);
     } catch {
       // Silently fail
     }
@@ -68,12 +68,17 @@ export const useNotifications = (recipientId: string | undefined) => {
     fetchNotifications().finally(() => setLoading(false));
   }, [recipientId, fetchNotifications]);
 
-  // Poll every 30 seconds
+  // Realtime delivery plus immediate refresh after local writes and on return to the tab.
   useEffect(() => {
-    if (!recipientId) return;
-    const interval = setInterval(fetchNotifications, 30_000);
-    return () => clearInterval(interval);
-  }, [recipientId, fetchNotifications]);
+    if (!recipientId) {setNotifications([]);setUnreadCount(0);return;}
+    const refresh=()=>{if(document.visibilityState!=='hidden')void fetchNotifications();};
+    const channel=supabase.channel(`notifications:${recipientId}`).on('postgres_changes',{event:'*',schema:'public',table:'notifications',filter:`recipient_id=eq.${recipientId}`},refresh).subscribe();
+    const interval=setInterval(refresh,10000);
+    window.addEventListener('dococlock-data-changed',refresh);
+    window.addEventListener('focus',refresh);
+    document.addEventListener('visibilitychange',refresh);
+    return ()=>{clearInterval(interval);void supabase.removeChannel(channel);window.removeEventListener('dococlock-data-changed',refresh);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};
+  },[recipientId,fetchNotifications]);
 
   return { notifications, unreadCount, loading, markAsRead, markAllAsRead, refresh: fetchNotifications };
 };

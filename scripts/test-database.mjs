@@ -58,6 +58,10 @@ await db.query('select public.cancel_appointment($1)',[first.id]);
 assert.ok((await db.query("select * from public.notifications where type='appointment_cancelled'")).rows.length>0);
 const rebook=await book('20000000-0000-0000-0000-000000000004');
 assert.ok(rebook.serial_number>second.serial_number,'cancelled serial must not be reused');
+assert.equal(rebook.booking_slot_number,first.booking_slot_number,'cancellation must free the booking place');
+const availability=(await db.query('select public.booking_availability($1,$2) as a',[chamber,date])).rows[0].a;
+assert.deepEqual(availability.takenSerials.sort(),[1,2]);
+assert.equal(availability.count,2);
 await asRole('authenticated',doctor);
 await db.query("update public.appointments set status='consulting' where id=$1",[rebook.id]);
 await assert.rejects(db.query("update public.appointments set status='consulting' where id=$1",[second.id]),/unique constraint/);
@@ -88,6 +92,9 @@ assert.equal((await db.query('select status from public.appointments where id=$1
 const later=(await db.query(`select ($1::date+1)::text as date`,[date])).rows[0].date;
 const moved=(await db.query('select public.reschedule_appointment($1,$2,$3) as a',[second.id,later,'20000000-0000-0000-0000-000000000006'])).rows[0].a;
 assert.equal(moved.appointment_date,later);
+assert.equal((await db.query("select count(*)::int as n from public.notifications where metadata->>'appointment_id'=$1 and type='appointment_rescheduled'",[moved.id])).rows[0].n,1);
+assert.equal((await db.query("select count(*)::int as n from public.notifications where metadata->>'appointment_id'=$1 and type='appointment_booked'",[moved.id])).rows[0].n,0,'reschedule must not also send a booking event');
+assert.equal((await db.query('select public.reschedule_appointment($1,$2,$3) as a',[second.id,later,'20000000-0000-0000-0000-000000000006'])).rows[0].a.id,moved.id,'reschedule retry must be idempotent');
 assert.equal((await db.query('select status from public.appointments where id=$1',[second.id])).rows[0].status,'cancelled');
 await asRole('authenticated',patient);
 assert.equal((await db.query('select id from public.prescriptions')).rows.length,1);
@@ -109,6 +116,20 @@ await assert.rejects(db.query('select public.set_appointment_payment($1,true)',[
 await assert.rejects(db.query(`update public.profiles set permissions='{"manage_queue":true,"manage_appointments":true}' where id=$1`,[assistant]),/privilege|not allowed/i);
 await asRole('anon');
 await assert.rejects(db.query("select public.consume_auth_attempt(repeat('a',64),10,900)"),/permission denied/);
+// A one-slot chamber must not run out of capacity after repeated cancellation.
+await asRole('postgres');
+const tiny='10000000-0000-0000-0000-000000000099';
+await db.exec(`insert into public.chambers(id,doctor_id,hospital_name,address,consultation_fee,daily_booking_limit,consultation_duration_minutes) values('${tiny}','${doctor}','QA capacity fixture','Test',500,1,15);
+insert into public.schedules(chamber_id,day_of_week,start_time,end_time,max_patients) select '${tiny}',x::text,'17:00','18:00',1 from generate_series(0,6) x;`);
+await asRole('authenticated',patient);
+for(let i=1;i<=4;i++) {
+ const id=`30000000-0000-0000-0000-${String(i).padStart(12,'0')}`;
+ const a=(await db.query("select public.book_appointment($1,$2,$3,'QA Capacity',null,null,1) as a",[tiny,date,id])).rows[0].a;
+ assert.equal(a.booking_slot_number,1);assert.equal(a.serial_number,i);assert.equal(a.appointment_time,'17:00');
+ await db.query('select public.cancel_appointment($1)',[a.id]);
+ const free=(await db.query('select public.booking_availability($1,$2) as a',[tiny,date])).rows[0].a;
+ assert.equal(free.count,0);assert.deepEqual(free.takenSerials,[]);
+}
 await db.exec('reset role');
 await db.close();
 console.log('PASS: anonymous isolation, private profiles, role escalation denial, cross-patient isolation, queue redaction, idempotency, duplicates, serial allocation, cancellation notifications, consultation transitions prescription atomicity/isolation, paid-status authorization, reschedule rollback, and rate-limit boundaries/privileges.');

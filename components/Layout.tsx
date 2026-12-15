@@ -313,11 +313,10 @@ export const Layout: React.FC<LayoutProps> = ({ children, userRole, onLogout, on
                 <h3 className="text-[12px] font-medium text-content-tertiary px-1">Resources</h3>
                 <div className="space-y-1">
                   {[
-                    { icon: Activity, label: 'About DocOclock' },
-                    { icon: Gift, label: 'Help & Support' },
-                    { icon: ShieldCheck, label: 'Privacy Policy' }
+                    { icon: Activity, label: 'About DocOclock',path:'/about-us' },
+                    { icon: Gift, label: 'Help & Support',path:'/contact-us' }
                   ].map((item, i) => (
-                    <button key={i} className="w-full flex items-center gap-4 p-3 hover:bg-ink-50 rounded-xl transition-colors duration-ds-fast ease-ds-out motion-reduce:transition-none text-content-secondary group cursor-pointer">
+                    <button key={i} onClick={()=>{onNavigate(item.path);setIsMobileMenuOpen(false);}} className="w-full flex items-center gap-4 p-3 hover:bg-ink-50 rounded-xl transition-colors duration-ds-fast ease-ds-out motion-reduce:transition-none text-content-secondary group cursor-pointer">
                       <item.icon size={16} className="text-content-tertiary group-hover:text-primary-500" />
                       <span className="text-[14px]">{item.label}</span>
                     </button>

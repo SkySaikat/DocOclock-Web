@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Doctor, UserRole } from '../../types';
-import { fetchDoctors } from '../../storage';
+import { fetchDoctors, getCachedDoctors } from '../../storage';
 import { supabase } from '../../supabase';
 import { SectionEyebrowHeader } from '../../components/ui/SectionEyebrowHeader';
 import { Button } from '../../components/ui/Button';
@@ -41,7 +41,7 @@ const PROCESS_CARDS = [
       gap: 'gap-0', // SPACE_BETWEEN in Figma: no minimum gap
       titleWidth: 'max-w-[180px]',
       descWidth: 'max-w-[441px]',
-      image: { src: '/assets/figma/process-card-1.png', crop: true },
+      image: { src: '/assets/figma/process-card-1.webp', crop: true },
    },
    {
       title: 'Get an Appointment',
@@ -50,7 +50,7 @@ const PROCESS_CARDS = [
       gap: 'gap-6', // auto-layout gap 24
       titleWidth: 'max-w-[180px]',
       descWidth: 'max-w-[285px]',
-      image: { src: '/assets/figma/process-card-2.png', crop: false },
+      image: { src: '/assets/figma/process-card-2.webp', crop: false },
    },
    {
       title: 'Track Your Live Serial',
@@ -100,7 +100,9 @@ const FAQ_ITEMS = [
 ];
 
 export const Home: React.FC<HomeProps> = ({ onNavigate, onSelectDoctor, userRole, onLoginClick, onRegisterClick }) => {
-   const [doctors, setDoctors] = useState<Doctor[]>([]);
+   const [doctors, setDoctors] = useState<Doctor[]>(()=>getCachedDoctors() || []);
+   const [isLoading,setIsLoading]=useState(()=>!getCachedDoctors());
+   const [directoryError,setDirectoryError]=useState(false);
    const [selectedSpecialty, setSelectedSpecialty] = useState('All');
    const [openFaq, setOpenFaq] = useState<number>(0);
    const [activePanel, setActivePanel] = useState(0);
@@ -108,7 +110,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, onSelectDoctor, userRole
    const isPatient = userRole === UserRole.PATIENT;
 
    useEffect(() => {
-      fetchDoctors().then(setDoctors).catch((err) => console.error('[Home] Error loading doctors:', err));
+      fetchDoctors().then(setDoctors).catch(()=>setDirectoryError(true)).finally(()=>setIsLoading(false));
    }, []);
 
    const filteredDoctors = useMemo(() => {
@@ -289,7 +291,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, onSelectDoctor, userRole
                      })}
                   </div>
                </div>
-               {filteredDoctors.length > 0 ? (
+               {isLoading ? (<div role="status" className="min-h-[502px] flex items-center justify-center text-ink-700">Loading doctors…</div>) : directoryError ? (<p role="alert">Doctors could not be loaded. <button className="underline" onClick={()=>{setIsLoading(true);setDirectoryError(false);fetchDoctors().then(setDoctors).catch(()=>setDirectoryError(true)).finally(()=>setIsLoading(false));}}>Retry</button></p>) : filteredDoctors.length > 0 ? (
                   // Extra 32px of scroll padding (cancelled by the negative margins) so the card's -8/20 drop shadow
                   // is not clipped by the scroller; auto side-margins centre fewer than 3 cards without clipping overflow.
                   <div
@@ -528,7 +530,7 @@ const HowItWorksFlow: React.FC = () => {
 
                   <div
                      style={delay(i, 250)}
-                     className={`group relative flex w-full flex-col justify-between md:flex-1 rounded-[24px] bg-white p-6 transition-all duration-300 ease-out hover:-translate-y-1.5 hover:shadow-xl hover:shadow-primary-500/10 motion-reduce:transition-none motion-reduce:hover:translate-y-0 md:min-h-[307.78px] md:p-8 ${card.gap} ${card.gradient} ${inView ? 'dc-rise' : 'opacity-0'}`}
+                     className={`group relative flex w-full flex-col justify-between md:flex-1 rounded-[24px] bg-white p-6 transition-all duration-300 ease-out hover:-translate-y-1.5 hover:shadow-xl hover:shadow-primary-500/10 motion-reduce:transition-none motion-reduce:hover:translate-y-0 md:min-h-[307.78px] md:p-8 ${card.gap} ${card.gradient} ${inView ? 'dc-rise' : ''}`}
                   >
                      <div className="mb-6 flex flex-col gap-3 md:mb-0">
                         <span className="text-[13px] font-semibold uppercase tracking-[0.14em] text-primary-600">Step {i + 1}</span>
@@ -550,7 +552,7 @@ const HowItWorksFlow: React.FC = () => {
                               {['avatar-stack-1', 'avatar-stack-2', 'avatar-stack-3'].map((img, k) => (
                                  <img
                                     key={img}
-                                    src={`/assets/figma/${img}.png`}
+                                    src={`/assets/figma/${img}.webp`}
                                     alt=""
                                     className="absolute top-0 h-[38px] w-[38px] rounded-full object-cover ring-2 ring-white transition-transform duration-300 group-hover:-translate-y-1"
                                     style={{ left: [0, 11, 28][k], transitionDelay: `${k * 60}ms` }}
@@ -571,7 +573,7 @@ const HowItWorksFlow: React.FC = () => {
 // "Why Dococlock" — photo collage on the left, three reasons on the right. Everything eases in on scroll.
 const WhyDococlock: React.FC<{ onFindDoctor: () => void }> = ({ onFindDoctor }) => {
    const { ref, inView } = useInView<HTMLDivElement>(0.2);
-   const show = (i: number, kind = 'dc-rise') => ({ className: inView ? kind : 'opacity-0', style: { '--i': i } as React.CSSProperties });
+   const show = (i: number, kind = 'dc-rise') => ({ className: inView ? kind : '', style: { '--i': i } as React.CSSProperties });
 
    return (
       <section ref={ref} className={`${SECTION} grid items-center gap-12 lg:grid-cols-[1fr_1fr] lg:gap-16`} aria-labelledby="why-dococlock-title">
@@ -579,14 +581,14 @@ const WhyDococlock: React.FC<{ onFindDoctor: () => void }> = ({ onFindDoctor }) 
             <div aria-hidden="true" className="absolute inset-x-[6%] inset-y-[4%] rounded-[36px] bg-gradient-to-br from-primary-50 to-white shadow-sm shadow-primary-500/10" />
             <div aria-hidden="true" className="absolute -left-2 top-[2%] size-24 rounded-full border-[10px] border-primary-100" />
             <img
-               src="/assets/figma/badge-photo-1.png"
+               src="/assets/figma/badge-photo-1.webp"
                alt="Dococlock doctor"
                {...show(0)}
                className={`${show(0).className} absolute left-[8%] top-[10%] h-[62%] w-[42%] rounded-[22px] object-cover object-top shadow-xl shadow-ink-900/10`}
                style={show(0).style}
             />
             <img
-               src="/assets/figma/doctor-card-2.png"
+               src="/assets/figma/doctor-card-2.webp"
                alt="Dococlock specialist"
                className={`${show(2).className} absolute right-[6%] top-[4%] h-[58%] w-[40%] rounded-[22px] object-cover object-top shadow-xl shadow-ink-900/10`}
                style={show(2).style}

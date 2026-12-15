@@ -23,7 +23,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onRegister, onLogin 
     >
       {/* Rectangle 4995: landscape photo, blend MULTIPLY */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 mix-blend-multiply">
-        <img src="/assets/figma/footer-bg.png" alt="" className="h-full w-full object-cover" />
+        <img src="/assets/figma/footer-bg.webp" alt="" className="h-full w-full object-cover" />
       </div>
       {/* Group 1000009031: four blurred circles, blend EXCLUSION (opacity 0.4 is baked into the exported SVG,
           which is 3000.8 x 2341.8 at (-739.4, -846) from the footer's top-left) */}

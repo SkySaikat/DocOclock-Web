@@ -40,7 +40,7 @@ export const AppointmentsCard: React.FC<AppointmentsCardProps> = ({ today, month
       // Gradient = Figma 210.96deg (desktop) / 234.39deg (phone), white 67.488% -> #f6f6f6 (ink-100) 96.269%; shadow = Figma effect y-1 blur12 4% (shadow-ds-rise).
       className={`flex flex-col gap-4 rounded-ds-xl p-6 shadow-ds-rise bg-[linear-gradient(234.39deg,theme(colors.white)_67.488%,theme(colors.ink.100)_96.269%)] lg:min-h-[205px] lg:justify-between lg:gap-0 lg:bg-[linear-gradient(210.96deg,theme(colors.white)_67.488%,theme(colors.ink.100)_96.269%)] ${className}`}
     >
-      <h3 className="font-inter text-ds-title-24 font-normal text-content-primary">Appointments</h3>
+      <h3 className="font-inter text-ds-title-24 font-normal text-content-primary">Appointments (excluding cancellations)</h3>
 
       <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-0 lg:px-6 xl:px-12">
         <Stat label="Today">

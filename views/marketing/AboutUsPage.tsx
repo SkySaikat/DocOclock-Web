@@ -4,7 +4,7 @@ import { SectionEyebrowHeader } from '../../components/ui/SectionEyebrowHeader';
 
 export const AboutUsPage: React.FC = () => {
   const values = [
-    { icon: ShieldCheck, title: 'Trust', desc: 'Every doctor on Dococlock is BMDC verified before they can accept a single patient.' },
+    { icon: ShieldCheck, title: 'Trust', desc: 'Doctor profiles display their BMDC details so patients can check their qualifications.' },
     { icon: Clock, title: 'Time', desc: 'Live queue tracking means you spend less time waiting and more time being seen.' },
     { icon: HeartPulse, title: 'Care', desc: 'Digital prescriptions and records keep your health history with you, always.' },
   ];
@@ -15,7 +15,7 @@ export const AboutUsPage: React.FC = () => {
         <div className="pt-12 pb-14 flex flex-col items-center text-center gap-6">
           <SectionEyebrowHeader eyebrow="About Dococlock" title="Your Time, Your Health, Fully Controlled." center titleClassName="max-w-2xl" />
           <p className="text-ink-500 text-base max-w-xl leading-relaxed">
-            Dococlock brings transparency to clinical visits — patients search and book verified doctors and track their medicines, doctors run a live patient queue and issue prescriptions online, and hospitals manage it all in one platform.
+            Dococlock brings transparency to clinical visits — patients search and book listed doctors and track their medicines, doctors run a live patient queue and issue prescriptions online, and hospitals manage it all in one platform.
           </p>
         </div>
 
@@ -31,29 +31,13 @@ export const AboutUsPage: React.FC = () => {
           ))}
         </div>
 
-        <div className="py-10 border-y border-ink-100 flex flex-wrap justify-center gap-x-4 gap-y-8 mb-16">
-          {[
-            { value: '15+', label: 'Years of Combined Experience' },
-            { value: '5,000+', label: 'Happy Patients' },
-            { value: '100%', label: 'BMDC Verified Doctors' },
-          ].map((stat, i, arr) => (
-            <React.Fragment key={stat.label}>
-              <div className="flex flex-col items-center gap-3 px-6 text-center">
-                <span className="text-ink-900 font-medium text-5xl leading-none">{stat.value}</span>
-                <span className="text-ink-500 text-xs font-medium max-w-[160px] leading-snug">{stat.label}</span>
-              </div>
-              {i < arr.length - 1 && <div className="hidden sm:block w-px bg-ink-100 self-stretch" />}
-            </React.Fragment>
-          ))}
-        </div>
-
         <div className="bg-navy-900 rounded-ds-lg p-10 md:p-16 text-center">
           <Users size={28} className="text-medical-400 mx-auto mb-4" />
           <h2 className="font-display text-2xl md:text-3xl font-bold text-white leading-tight mb-4 max-w-lg mx-auto">
-            Built by clinicians and engineers who were tired of waiting rooms.
+            Built to make doctor appointments easier.
           </h2>
           <p className="text-medical-300 text-sm md:text-base font-medium max-w-md mx-auto">
-            Dococlock started as a simple queue tracker for one clinic — today it connects patients, doctors and hospitals across the country.
+            Find available doctors, book a chamber appointment, and follow your queue through the visit.
           </p>
         </div>
       </div>

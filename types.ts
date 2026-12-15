@@ -139,7 +139,8 @@ export interface Appointment {
   date: string;
   time: string;
   status: AppointmentStatus;
-  serialNumber: number; // Renamed from tokenNumber
+  serialNumber: number; // Stable identifier, not queue position
+  bookingSlotNumber?: number;
   isReserved?: boolean;
   isVisibleToPatient?: boolean;
   category?: "normal" | "report";

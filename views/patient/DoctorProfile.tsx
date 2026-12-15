@@ -21,6 +21,8 @@ interface DoctorProfileProps {
 }
 
 export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoctor, doctorId, onBack, onBookSuccess, userRole, onLoginRequest, onNavigate }) => {
+  const [chamberError,setChamberError]=useState(false);
+  const [availabilityLoading,setAvailabilityLoading]=useState(false);
   const [profileError, setProfileError] = useState(false);
   const [doctor, setDoctor] = useState<Doctor | null>(initialDoctor || null);
   const [activeTab, setActiveTab] = useState<'About' | 'Availability' | 'Experience' | 'Education' | 'Reviews'>('About');
@@ -61,12 +63,13 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
   useEffect(() => {
     const loadChambers = async () => {
       if (!doctor?.id) return;
-      setIsLoadingChambers(true);
+      setIsLoadingChambers(true);setChamberError(false);
       try {
         const { fetchDoctorChambers } = await import('../../storage');
         const data = await fetchDoctorChambers(doctor.id);
         setChambers(data);
       } catch (error) {
+        setChamberError(true);
         console.error('Error loading chambers:', error);
       } finally {
         setIsLoadingChambers(false);
@@ -129,16 +132,16 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
     }
   }, [selectedDate, chambers, isBookingModalOpen]);
 
-  // Fetch taken serials when chamber + date change (for time slot picker)
+  // Keep stale responses from another date out of the slot picker.
   useEffect(() => {
-    if (!selectedChamber || !selectedDate) return;
-    import('../../storage').then(({ fetchBookingAvailability }) => {
-      fetchBookingAvailability(selectedChamber.id, selectedDate)
-        .then(data => setTakenSerials(new Set(data.takenSerials)))
-        .catch(() => setBookingError('Availability could not be loaded. Please retry.'));
-    });
-    setSelectedTimeSlot(null);
-  }, [selectedChamber?.id, selectedDate]);
+    if (!selectedChamber || !selectedDate || !isBookingModalOpen) return;
+    let active=true;setAvailabilityLoading(true);setTakenSerials(new Set());setSelectedTimeSlot(null);
+    import('../../storage').then(({fetchBookingAvailability})=>fetchBookingAvailability(selectedChamber.id,selectedDate))
+      .then(data=>{if(active) setTakenSerials(new Set(data.takenSerials));})
+      .catch(()=>{if(active) setBookingError('Availability could not be loaded. Please retry.');})
+      .finally(()=>{if(active) setAvailabilityLoading(false);});
+    return ()=>{active=false;};
+  }, [selectedChamber?.id, selectedDate,isBookingModalOpen]);
 
   const [confirmationEstimate,setConfirmationEstimate]=useState<ReturnType<typeof queueEstimate>>(null);
   useEffect(()=>{
@@ -223,7 +226,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
           patientName: isAddingNew ? newPatientData.name : session.name,
           patientEmail: session.email,
           date: selectedDate,
-          time: appointmentTime,
+          time: newApp.time,
           chamberName: (selectedChamber as any).hospitalName || '',
           chamberLocation: (selectedChamber as any).address || '',
           fee: (selectedChamber as any).feeNormal || 0,
@@ -272,12 +275,12 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
   }
 
   const consultFee = chambers[0]?.feeNormal;
-  const followUpFee = Math.floor((chambers[0]?.feeNormal || 840) * 0.6);
+  const followUpFee = chambers[0]?.feeReport;
   const infoRows: [string, React.ReactNode][] = [
     ['BMDC Number', doctor.bmdcNumber || (doctor as any).bmdc_number || '—'],
     ['Specialty', doctor.specialty || '—'],
-    ['Consultation Fee', consultFee != null ? <>৳{consultFee} <span className="ml-2 text-content-tertiary">payable at chamber</span></> : '—'],
-    ['Follow-Up Fee', <>৳{followUpFee} <span className="ml-2 text-content-tertiary">(confirm terms with chamber)</span></>],
+    ['Consultation Fee', consultFee != null ? <>৳{consultFee} <span className="ml-2 text-content-tertiary">payable at chamber</span></> : isLoadingChambers ? 'Loading fee…' : 'Confirm with chamber'],
+    ['Follow-Up Fee', isLoadingChambers ? 'Loading fee…' : followUpFee != null ? <>৳{followUpFee}</> : 'Confirm the follow-up fee with the chamber'],
     ['Experience', `${doctor.experienceYears || (doctor as any).experience_years || 0}+ years`],
     ['Patients Treated', `${doctor.totalPatients || (doctor as any).total_patients || 0}+`],
   ];
@@ -530,8 +533,8 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
           <div className="rounded-[24px] border border-ink-100 bg-white p-6 shadow-sm">
             <h2 className="mb-4 font-display text-[20px] font-bold text-primary-700">At a Glance</h2>
             {isLoadingChambers ? (
-              <div className="h-24 animate-pulse rounded-2xl bg-ink-50" />
-            ) : chambers.length === 0 ? (
+              <div role="status" className="min-h-24 rounded-2xl bg-ink-50 p-4 text-ink-700">Loading chamber times and fees…</div>
+            ) : chamberError ? (<p role="alert">Chamber details could not be loaded. Please reload to retry.</p>) : chambers.length === 0 ? (
               <p className="text-[15px] text-content-tertiary">No chamber schedule has been set yet.</p>
             ) : (
               <div className="flex flex-col gap-4">
@@ -591,7 +594,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                   <div><dt className="font-semibold">Date and chamber time</dt><dd>{confirmedApp.date} · {confirmedApp.time}</dd></div>
                   <div><dt className="font-semibold">Chamber</dt><dd>{confirmedApp.hospitalName} · {confirmedApp.chamberLocation}</dd></div>
                   <div><dt className="font-semibold">Payment</dt><dd>৳{confirmedApp.fee} payable at the chamber. No online payment has been collected.</dd></div>
-                  <div><dt className="font-semibold">Queue estimate</dt><dd>{confirmationEstimate ? `${confirmationEstimate.patientsAhead} people ahead · estimated start ${confirmationEstimate.estimatedTime.toLocaleTimeString('en-BD',{timeZone:'Asia/Dhaka',hour:'numeric',minute:'2-digit'})}. Times may change.` : 'Live estimates become available on your appointment date.'} Open Track Serial for updates; allow 15 minutes to arrive.</dd></div>
+                  <div><dt className="font-semibold">Queue estimate</dt><dd>{confirmationEstimate ? `${confirmationEstimate.patientsAhead} people ahead · estimated start ${confirmationEstimate.estimatedTime.toLocaleTimeString('en-BD',{timeZone:'Asia/Dhaka',hour:'numeric',minute:'2-digit'})}. Times may change.` : confirmedApp.date===getLocalISODate() ? 'Loading today’s estimate. Track Serial has the latest queue status.' : 'Live estimates become available on your appointment date.'} Open Track Serial for updates; allow 15 minutes to arrive.</dd></div>
                 </dl>
                 <p className="text-sm mb-4">Your confirmation is saved in My Appointments. Email and SMS delivery are not guaranteed.</p>
                 <Button fullWidth className="h-14 text-sm font-black uppercase tracking-widest" onClick={finishAndGoToAppointments}>View My Schedule</Button>
@@ -678,9 +681,10 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                       </div>
                       {(selectedChamber as any).consultationDurationMinutes > 0 ? (() => {
                         const dur = (selectedChamber as any).consultationDurationMinutes as number;
-                        const startTime: string = (selectedChamber as any).schedule[0]?.startTime || '09:00';
-                        const endTime: string = (selectedChamber as any).schedule[0]?.endTime || '17:00';
-                        const limit: number = (selectedChamber as any).dailyBookingLimit || 20;
+                        const daySchedule=(selectedChamber as any).schedule.find((s:any)=>Number(s.day)===getWeekdayNumber(selectedDate));
+                        const startTime: string = daySchedule?.startTime || '09:00';
+                        const endTime: string = daySchedule?.endTime || '17:00';
+                        const limit: number = Math.min((selectedChamber as any).dailyBookingLimit || 20,daySchedule?.dailyLimit || 20);
                         const [startH, startM] = startTime.split(':').map(Number);
                         const [endH, endM] = endTime.split(':').map(Number);
                         const totalMins = (endH * 60 + endM) - (startH * 60 + startM);
@@ -695,7 +699,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                         });
                         return (
                           <div className="space-y-2.5">
-                            <p className="font-sans text-[15px] text-[#171717]">Choose Time Slot</p>
+                            <p className="font-sans text-[15px] text-[#171717]">Choose Time Slot</p>{availabilityLoading && <p role="status">Refreshing available slots…</p>}
                             <div className="grid grid-cols-3 gap-2">
                               {slots.map(slot => {
                                 const taken = takenSerials.has(slot.serial);
@@ -703,18 +707,18 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                                 return (
                                   <button
                                     key={slot.serial}
-                                    disabled={taken}
+                                    disabled={taken || availabilityLoading}
                                     onClick={() => setSelectedTimeSlot(selected ? null : slot)}
                                     className={`p-3 rounded-[8px] text-center transition-all ${taken ? 'bg-slate-50 opacity-40 cursor-not-allowed' : selected ? 'bg-medical-100 ring-2 ring-medical-500 text-medical-500' : 'bg-white drop-shadow-[0px_0px_0.5px_rgba(0,0,0,0.25)] hover:ring-1 ring-medical-200 text-[#171717]'}`}
                                   >
                                     <p className="text-xs font-semibold">{slot.label}</p>
-                                    <p className="text-[9px] text-[#909090] mt-0.5">#{slot.serial}</p>
+                                    <p className="text-[9px] text-[#909090] mt-0.5">Slot {slot.serial}</p>
                                     {taken && <p className="text-[8px] font-bold text-rose-400 mt-0.5">Taken</p>}
                                   </button>
                                 );
                               })}
                             </div>
-                            {!selectedTimeSlot && <p className="text-[11px] text-[#909090]">Select a slot to book a specific time, or skip to get the next available serial.</p>}
+                            {!selectedTimeSlot && <p className="text-[11px] text-[#909090]">Choose a preferred start time, or skip for the earliest available slot. Your serial is a booking ID, not the number of people ahead. Actual times depend on the live queue.</p>}
                           </div>
                         );
                       })() : (

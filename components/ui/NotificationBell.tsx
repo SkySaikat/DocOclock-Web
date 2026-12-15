@@ -1,3 +1,4 @@
+import {notificationText,notificationTime} from '../../utils/notifications';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Bell, Calendar, Clock, ShieldCheck, FileText, Star, X, CheckCheck } from 'lucide-react';
 import { useNotifications, AppNotification } from '../../hooks/useNotifications';
@@ -26,23 +27,11 @@ const TYPE_CONFIG: Record<string, { icon: React.ElementType; color: string; bord
   system:             { icon: Bell,        color: 'text-slate-500',  border: 'border-slate-300',  bg: 'bg-slate-50' },
 };
 
-function relativeTime(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60_000);
-  if (mins < 1) return 'Just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days === 1) return 'Yesterday';
-  return `${days}d ago`;
-}
-
 export const NotificationBell: React.FC<NotificationBellProps> = ({ recipientId, onNavigate, variant = 'default' }) => {
   const isDash = variant === 'dashboard';
   const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
-  const { notifications, unreadCount, markAsRead, markAllAsRead } = useNotifications(recipientId);
+  const { notifications, unreadCount, markAsRead, markAllAsRead, refresh } = useNotifications(recipientId);
 
   // Close on outside click / touch / Escape
   const closePanel = useCallback(() => setOpen(false), []);
@@ -59,7 +48,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ recipientId,
   return (
     <div ref={panelRef} className={isDash ? 'relative flex-1 h-full' : 'relative'}>
       <button
-        onClick={() => setOpen(o => !o)}
+        onClick={() => {setOpen(o => !o);void refresh();}}
         className={isDash
           ? 'relative w-full h-full flex items-center justify-center p-3 rounded-lg cursor-pointer text-content-tertiary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500'
           : 'relative w-10 h-10 flex items-center justify-center rounded-xl hover:bg-slate-100 transition-colors text-slate-500 hover:text-slate-700'}
@@ -131,12 +120,12 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ recipientId,
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className={`text-[13px] leading-tight mb-0.5 ${n.is_read ? 'font-medium text-slate-600' : 'font-black text-slate-900'}`}>
-                          {n.title}
+                          {notificationText(n.title)}
                         </p>
                         {n.body && (
-                          <p className="text-[11px] text-slate-500 font-medium leading-relaxed line-clamp-2">{n.body}</p>
+                          <p className="text-[11px] text-slate-500 font-medium leading-relaxed line-clamp-2">{notificationText(n.body)}</p>
                         )}
-                        <p className="text-[10px] text-slate-400 font-bold mt-1">{relativeTime(n.created_at)}</p>
+                        <p className="text-[10px] text-slate-400 font-bold mt-1">{notificationTime(n.created_at)}</p>
                       </div>
                       {!n.is_read && (
                         <div className="w-2 h-2 bg-medical-500 rounded-full shrink-0 mt-1.5" />

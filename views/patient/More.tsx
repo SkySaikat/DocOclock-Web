@@ -1,198 +1,65 @@
-import React, { useRef, useState } from 'react';
-import { GlassCard } from '../../components/ui/GlassCard';
-import {
-  FileText, Clipboard, User, HelpCircle, Shield, FileCheck,
-  LogOut, ChevronRight, Activity, Bell, Pill, Wallet,
-  CreditCard, Settings, Gift, Heart, UserCircle2, Camera,
-  Calendar, Link, Unlink, Loader2, Mail
-} from 'lucide-react';
-import { Button } from '../../components/ui/Button';
-import { getCurrentSession, PatientStorage } from '../../storage';
-import { supabase } from '../../supabase';
-import { useAuth } from '../../AuthContext';
-import { useGoogleCalendar } from '../../hooks/useGoogleCalendar';
+import React,{useRef,useState} from 'react';
+import {useAuth} from '../../AuthContext';
+import {supabase} from '../../supabase';
+import {fetchAppointments} from '../../storage';
+import {Appointment} from '../../types';
+import {useDialogFocus} from '../../hooks/useDialogFocus';
+import {useGoogleCalendar} from '../../hooks/useGoogleCalendar';
 
-interface MoreProps {
-  onNavigate: (path: string) => void;
-  onLogout: () => void;
-}
-
-export const More: React.FC<MoreProps> = ({ onNavigate, onLogout }) => {
-  const session = getCurrentSession();
-  const { setProfile } = useAuth();
-  const { isConnected, isConfigured, connect, disconnect } = useGoogleCalendar();
-  const [uploading, setUploading] = useState(false);
-  const [avatarUrl, setAvatarUrl] = useState<string>(session?.image_url || session?.image || '');
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!e.target.files || e.target.files.length === 0 || !session?.id) return;
-    setUploading(true);
-    try {
-      const file = e.target.files[0];
-      const ext = file.name.split('.').pop();
-      const path = `${session.id}/${crypto.randomUUID()}.${ext}`;
-      const { error: uploadErr } = await supabase.storage.from('avatars').upload(path, file, { upsert: true });
-      if (uploadErr) throw uploadErr;
-      const { data } = supabase.storage.from('avatars').getPublicUrl(path);
-      const url = data.publicUrl;
-      await supabase.from('profiles').update({ image_url: url }).eq('id', session.id);
-      setAvatarUrl(url);
-      const updated = { ...session, image_url: url, image: url };
-      PatientStorage.set(updated);
-      if (setProfile) setProfile(updated);
-    } catch (err) {
-      console.error('Avatar upload failed:', err);
-    } finally {
-      setUploading(false);
-    }
+export const More: React.FC<{onNavigate:(path:string)=>void;onLogout:()=>void}>=({onNavigate,onLogout})=>{
+  const {profile,refreshProfile}=useAuth();
+  const {isConnected,isConfigured,connect,disconnect}=useGoogleCalendar();
+  const [editing,setEditing]=useState(false),[busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState(''),[error,setError]=useState('');
+  const [panel,setPanel]=useState<'payments'|'privacy'|null>(null);
+  const [appointments,setAppointments]=useState<Appointment[]>([]),[loadingPayments,setLoadingPayments]=useState(false);
+  const [name,setName]=useState(''),[phone,setPhone]=useState('');
+  const dialog=useDialogFocus(editing,()=>{if(!busy)setEditing(false);});
+  const fileInput=useRef<HTMLInputElement>(null);
+  const openEdit=()=>{setName(profile?.name || profile?.full_name || '');setPhone(profile?.phone || '');setError('');setEditing(true);};
+  const save=async(e:React.FormEvent)=>{
+    e.preventDefault();if(!profile?.id)return;
+    if(name.trim().length<2 || name.trim().length>120){setError('Enter a name between 2 and 120 characters.');return;}
+    if(phone.trim() && !/^\+?[\d\s()-]{7,20}$/.test(phone.trim())){setError('Enter a valid phone number.');return;}
+    setBusy(true);setError('');
+    try {const {error}=await supabase.from('profiles').update({full_name:name.trim(),phone:phone.trim() || null}).eq('id',profile.id);if(error)throw error;await refreshProfile();setEditing(false);setNotice('Profile updated.');}
+    catch{setError('Profile could not be saved. Please retry.');}finally{setBusy(false);}
   };
-
-  const sections = [
-    {
-      title: "Medical Vault",
-      items: [
-        { icon: Clipboard, label: "Consultation History", path: "/patient/consultations", color: "text-teal-600", bg: "bg-teal-50", desc: "Summary of past visits" },
-      ]
-    },
-    {
-      title: "Finances & Rewards",
-      items: [
-        { icon: Gift, label: "My Rewards", path: "/patient/rewards", color: "text-purple-600", bg: "bg-purple-50", desc: "Redeem points for discounts" },
-        { icon: CreditCard, label: "Payment History", path: "#", color: "text-emerald-600", bg: "bg-emerald-50" },
-      ]
-    },
-    {
-      title: "Support & Legal",
-      items: [
-        { icon: HelpCircle, label: "Help & FAQ", path: "#", color: "text-ink-500", bg: "bg-ink-50" },
-        { icon: Shield, label: "Privacy & Security", path: "#", color: "text-ink-500", bg: "bg-ink-50" },
-      ]
-    }
-  ];
-
-  return (
-    <div className="space-y-6 animate-fade-in max-w-4xl mx-auto pb-10 px-2">
-
-      {/* USER PROFILE CARD */}
-      <div className="relative group">
-        <div className="absolute -inset-1 bg-gradient-to-r from-medical-500 to-teal-400 rounded-ds-xl blur-2xl opacity-10 group-hover:opacity-20 transition duration-500"></div>
-        <GlassCard className="p-6 bg-white border-0 ring-1 ring-ink-100 shadow-xl rounded-ds-xl">
-          <div className="flex items-center gap-5">
-            <div className="relative">
-              <div className="w-20 h-20 bg-gradient-to-tr from-medical-500 to-teal-400 rounded-ds-md flex items-center justify-center text-white text-3xl font-black shadow-2xl ring-4 ring-white overflow-hidden">
-                {uploading ? (
-                  <Loader2 size={28} className="animate-spin text-white" />
-                ) : avatarUrl ? (
-                  <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
-                ) : (
-                  session?.name?.charAt(0) || 'U'
-                )}
-              </div>
-              <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
-              <button
-                onClick={() => fileRef.current?.click()}
-                className="absolute -bottom-1 -right-1 w-8 h-8 bg-medical-500 border-4 border-white rounded-ds-md shadow-lg flex items-center justify-center"
-              >
-                <Camera size={14} className="text-white" />
-              </button>
-            </div>
-            <div className="flex-1">
-              <h2 className="font-display text-3xl font-black text-ink-800 leading-tight">{session?.name || 'User Profile'}</h2>
-              <p className="text-ink-500 font-bold text-sm mt-1 flex items-center gap-1">
-                <Mail size={13} className="text-ink-500" />
-                {session?.email || 'No email'}
-              </p>
-              <div className="flex gap-2 mt-3">
-                <span className="inline-block px-3 py-1 bg-medical-50 text-medical-500 text-[10px] font-black uppercase rounded-lg border border-medical-100">Member Level 1</span>
-                <span className="inline-block px-3 py-1 bg-purple-50 text-purple-600 text-[10px] font-black uppercase rounded-lg border border-purple-100">0 Points</span>
-              </div>
-            </div>
-          </div>
-        </GlassCard>
-      </div>
-
-      {/* SECTIONS */}
-      <div className="space-y-6">
-        {sections.map((section, idx) => (
-          <div key={idx} className="space-y-4">
-            <h3 className="text-[11px] font-black text-ink-500 uppercase tracking-[0.25em] px-4">{section.title}</h3>
-            <GlassCard className="p-0 overflow-hidden bg-white border-0 ring-1 ring-ink-100 shadow-sm rounded-ds-lg">
-              <div className="divide-y divide-ink-50">
-                {section.items.map((item, i) => (
-                  <div
-                    key={i}
-                    onClick={() => item.path !== '#' && onNavigate(item.path)}
-                    className={`p-4 flex items-center gap-4 hover:bg-medical-50/30 transition-all cursor-pointer group ${item.path === '#' ? 'opacity-60' : ''}`}
-                  >
-                    <div className={`p-3 rounded-ds-sm ${item.bg} ${item.color} group-hover:scale-110 transition-transform duration-300 shadow-sm`}>
-                      <item.icon size={22} />
-                    </div>
-                    <div className="flex-1">
-                      <span className="block font-black text-ink-800 text-base group-hover:text-medical-500 transition-colors">{item.label}</span>
-                      {(item as any).desc && <span className="text-xs text-ink-500 font-bold leading-tight block mt-0.5">{(item as any).desc}</span>}
-                    </div>
-                    <ChevronRight size={22} className="text-ink-300 group-hover:text-medical-500 transform group-hover:translate-x-1 transition-all" />
-                  </div>
-                ))}
-              </div>
-            </GlassCard>
-          </div>
-        ))}
-      </div>
-
-      {/* GOOGLE CALENDAR SYNC */}
-      <div className="space-y-4">
-        <h3 className="text-[11px] font-black text-ink-500 uppercase tracking-[0.25em] px-4">Integrations</h3>
-        <GlassCard className="p-5 bg-white border-0 ring-1 ring-ink-100 shadow-sm rounded-ds-lg">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <div className={`p-3 rounded-ds-sm ${isConnected ? 'bg-green-50' : 'bg-ink-50'}`}>
-                <Calendar size={22} className={isConnected ? 'text-green-600' : 'text-ink-500'} />
-              </div>
-              <div>
-                <p className="font-black text-ink-800">Google Calendar</p>
-                <p className="text-xs text-ink-500 font-bold mt-0.5">
-                  {isConnected ? 'Connected — appointments sync automatically' : isConfigured ? 'Connect to sync your appointments' : 'Add VITE_GOOGLE_CLIENT_ID to .env to enable'}
-                </p>
-              </div>
-            </div>
-            {isConnected ? (
-              <button onClick={disconnect} className="flex items-center gap-1.5 px-4 py-2 bg-red-50 text-red-600 text-xs font-black rounded-ds-sm border border-red-100 hover:bg-red-100 transition-all">
-                <Unlink size={14} /> Disconnect
-              </button>
-            ) : (
-              <button onClick={connect} disabled={!isConfigured} className="flex items-center gap-1.5 px-4 py-2 bg-medical-500 hover:bg-medical-600 text-white text-xs font-black rounded-ds-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed">
-                <Link size={14} /> Connect
-              </button>
-            )}
-          </div>
-          {isConnected && (
-            <div className="mt-3 pt-3 border-t border-ink-100">
-              <p className="text-xs text-green-600 font-bold flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-green-500 inline-block animate-pulse" />
-                Syncing automatically — your appointments appear in Google Calendar
-              </p>
-            </div>
-          )}
-        </GlassCard>
-      </div>
-
-      {/* LOGOUT BUTTON */}
-      <div className="pt-6">
-        <Button
-          variant="outline"
-          onClick={onLogout}
-          fullWidth
-          className="h-16 rounded-ds-lg border-2 border-red-100 text-red-600 font-black flex items-center justify-center gap-3 hover:bg-red-50 hover:border-red-200 transition-all shadow-none text-lg"
-        >
-          <LogOut size={24} /> Logout Account
-        </Button>
-        <div className="flex flex-col items-center gap-2 mt-8 pb-8 opacity-30">
-          <Heart size={20} className="text-red-500" fill="currentColor" />
-          <p className="text-center text-[10px] font-black text-ink-500 uppercase tracking-[0.3em]">DocOclock Bangladesh • v2.0.1</p>
-        </div>
-      </div>
-    </div>
-  );
+  const upload=async(e:React.ChangeEvent<HTMLInputElement>)=>{
+    const file=e.target.files?.[0];if(!file || !profile?.id)return;
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size>10*1024*1024){setError('Choose a JPG, PNG or WebP image under 10 MB.');return;}
+    setBusy(true);setError('');
+    try {const path=`${profile.id}/${crypto.randomUUID()}.${file.type.split('/')[1]}`;const {error}=await supabase.storage.from('avatars').upload(path,file);if(error)throw error;const {data}=supabase.storage.from('avatars').getPublicUrl(path);const result=await supabase.from('profiles').update({image_url:data.publicUrl}).eq('id',profile.id);if(result.error)throw result.error;await refreshProfile();setNotice('Profile photo updated.');}
+    catch{setError('Photo could not be saved. Please retry.');}finally{setBusy(false);}
+  };
+  const showPayments=async()=>{
+    setPanel('payments');setLoadingPayments(true);setError('');
+    try{setAppointments(await fetchAppointments({patientId:profile?.id}));}catch{setError('Payment history could not be loaded. Try opening it again.');}finally{setLoadingPayments(false);}
+  };
+  const row='w-full min-h-12 p-4 text-left border-b border-ink-100 hover:bg-primary-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500';
+  return <div className="max-w-3xl mx-auto space-y-6 pb-10">
+    <section className="rounded-2xl bg-white p-6 space-y-3">
+      <h1 className="text-2xl font-bold">My account</h1>
+      <p className="font-semibold">{profile?.name || profile?.full_name}</p><p>{profile?.email}</p><p>Phone: {profile?.phone || 'Not added'}</p>
+      <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={upload}/>
+      <button className="underline mr-6 min-h-11" onClick={openEdit}>Edit Profile</button>
+      <button className="underline min-h-11" disabled={busy} onClick={()=>fileInput.current?.click()}>{busy?'Saving…':'Change photo'}</button>
+    </section>
+    {notice && <p role="status" className="text-green-800">{notice}</p>}
+    {error && !editing && <p role="alert" className="text-red-700">{error}</p>}
+    <section aria-label="Account options" className="rounded-2xl bg-white overflow-hidden">
+      <button className={row} onClick={()=>onNavigate('/patient/consultations')}>Consultation History</button>
+      <button className={row} onClick={()=>void showPayments()}>Payment History</button>
+      <button className={row} onClick={()=>onNavigate('/contact-us')}>Help &amp; Support</button>
+      <button className={row} onClick={()=>setPanel('privacy')}>Privacy &amp; Security</button>
+    </section>
+    {panel==='payments' && <section aria-label="Payment history" className="rounded-2xl bg-white p-6 space-y-4">
+      <h2 className="text-xl font-semibold">Payment history</h2><p>Fees are paid at the chamber. “Recorded paid” reflects the clinic’s record; this website does not collect payments.</p>
+      {loadingPayments?<p role="status">Loading payment records…</p>:appointments.length===0?<p>No appointment payment records yet.</p>:<ul className="divide-y">{appointments.map(a=><li key={a.id} className="py-3"><p>{a.date} · {a.hospitalName} · Serial #{a.serialNumber}</p><p>৳{a.fee} · {['cancelled','expired','no_show'].includes(a.status)?'Inactive appointment':a.paymentStatus==='paid'?'Recorded paid':'Not recorded paid'}</p></li>)}</ul>}
+    </section>}
+    {panel==='privacy' && <section className="rounded-2xl bg-white p-6 space-y-3"><h2 className="text-xl font-semibold">Privacy &amp; security</h2><p>Your account uses a verified sign-in session. Access to appointments, prescriptions and private documents is restricted by account permissions.</p><p>Sign out on shared devices. Contact support for questions about your records or account access.</p><button className="underline min-h-11" onClick={()=>onNavigate('/forgot-password')}>Reset password</button></section>}
+    {isConfigured && <section className="rounded-2xl bg-white p-6"><h2 className="text-xl font-semibold">Google Calendar</h2><p>{isConnected?'Calendar connected.':'Connect your calendar to add appointments when booking.'}</p><button className="underline min-h-11" onClick={isConnected?disconnect:connect}>{isConnected?'Disconnect':'Connect calendar'}</button></section>}
+    <button onClick={onLogout} className="min-h-12 text-red-700 border border-red-200 rounded-xl px-6">Log out</button>
+    {editing && <div className="fixed inset-0 z-[100] bg-black/40 flex items-center justify-center p-4"><section ref={dialog} role="dialog" aria-modal="true" aria-labelledby="edit-profile-title" className="bg-white rounded-2xl p-6 w-full max-w-md"><h2 id="edit-profile-title" className="text-xl font-bold mb-4">Edit profile</h2><form onSubmit={save} className="space-y-4"><label className="block">Full name<input value={name} onChange={e=>setName(e.target.value)} required maxLength={120} className="block border rounded-lg p-3 w-full"/></label><label className="block">Phone number<input type="tel" value={phone} onChange={e=>setPhone(e.target.value)} maxLength={20} className="block border rounded-lg p-3 w-full"/></label>{error&&<p role="alert" className="text-red-700">{error}</p>}<button disabled={busy} className="rounded-lg bg-primary-600 text-white px-5 min-h-12">{busy?'Saving…':'Save profile'}</button><button type="button" disabled={busy} onClick={()=>setEditing(false)} className="ml-4 min-h-12">Cancel</button></form></section></div>}
+  </div>;
 };
