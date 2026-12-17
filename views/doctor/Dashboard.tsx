@@ -1,3 +1,4 @@
+import {appointmentsForSession} from '../../utils/appointments';
 
 import React, { useEffect, useState } from 'react';
 import { DoctorDashboardProfile } from '../../components/ui/DoctorDashboardProfile';
@@ -141,7 +142,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
 
   // 2. Filtered Appointments (Strict Hospital Scope)
   const filteredAppointments = selectedHospitalId
-    ? doctorTodayAppointments.filter(app => String(app.hospitalId) === String(selectedHospitalId))
+    ? appointmentsForSession(doctorTodayAppointments,doctorId!,selectedHospitalId,today)
     : [];
 
   // STATISTICS (Strictly Scoped to filteredAppointments)

@@ -87,7 +87,7 @@ export const DoctorPrescriptionList: React.FC<{ doctorId?: string; onAdd: () => 
 
   return (
     <div className="flex animate-fade-in flex-col gap-6 font-display">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
         <div className="flex flex-col gap-2">
           <h1 className="text-[24px] font-normal leading-[normal] text-content-primary lg:text-ds-h36">Prescriptions</h1>
           <p className="text-ds-subtitle text-content-tertiary max-lg:text-ds-small">Create and share prescription with your patients</p>

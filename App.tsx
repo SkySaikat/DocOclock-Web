@@ -68,7 +68,7 @@ const App: React.FC = () => {
   const [userRole, setUserRole] = useState<UserRole | undefined>(undefined);
   const [sessionUser, setSessionUser] = useState<any>(null);
   const [selectedDoctor, setSelectedDoctor] = useState<Doctor | null>(null);
-  const [activeAppointmentId, setActiveAppointmentId] = useState<string | null>(null);
+  const [activeAppointmentId, setActiveAppointmentId] = useState<string | null>(()=>new URLSearchParams(window.location.search).get('appointment'));
   const [selectedSearchCategory, setSelectedSearchCategory] = useState<string>('All');
   const [focusSearchTrigger, setFocusSearchTrigger] = useState<number>(0);
   const [browsePublicSite, setBrowsePublicSite] = useState(false);
@@ -91,7 +91,7 @@ const App: React.FC = () => {
     const handlePopState = () => {
       setIsLoginModalOpen(false);
       setSelectedDoctor(null);
-      setActiveAppointmentId(null);
+      setActiveAppointmentId(new URLSearchParams(window.location.search).get('appointment'));
       const path = normalizePath(window.location.pathname);
       setCurrentPath(!path || path === '/index.html' ? '/' : path);
     };
@@ -146,7 +146,7 @@ const App: React.FC = () => {
 
     setCurrentPath(path);
     // Sync browser URL bar so the address reflects the current view
-    window.history.pushState({}, '', path);
+    window.history.pushState({}, '', path+(path==='/live-serial' && appointmentId?'?appointment='+encodeURIComponent(appointmentId):''));
     window.scrollTo(0, 0);
   };
 
@@ -158,11 +158,10 @@ const App: React.FC = () => {
 
   const handleLoginSuccess = (role: UserRole = UserRole.PATIENT) => {
     setIsLoginModalOpen(false);
-    if (pendingAction === 'BOOKING' && currentPath === '/patient/profile') {
-      // Logic for after booking login
-    } else {
-      navigate(roleHome(role));
-    }
+    const returnTo=new URLSearchParams(window.location.search).get('returnTo') || sessionStorage.getItem('dococlock-return-to');
+    sessionStorage.removeItem('dococlock-return-to');
+    if(role===UserRole.PATIENT && returnTo && /^\/(?:live-serial(?:\?|$)|doctor\/[0-9a-f-]{36}(?:\?|$)|patient\/(?:appointments|prescriptions)(?:\?|$))/.test(returnTo) && !returnTo.includes('://')){const target=new URL(returnTo,window.location.origin);navigate(target.pathname,target.searchParams.get('appointment')||undefined);window.history.replaceState({},'',target.pathname+target.search);}
+    else navigate(roleHome(role));
     setPendingAction('NONE');
   };
 
@@ -215,7 +214,9 @@ const App: React.FC = () => {
   const redirect = !authLoading ? routeRedirect(currentPath, authRole) : null;
   useEffect(() => {
     if (!redirect) return;
-    window.history.replaceState({}, '', redirect);
+    const returnTo=window.location.pathname+window.location.search;
+    if(redirect==='/login')sessionStorage.setItem('dococlock-return-to',returnTo);
+    window.history.replaceState({}, '', redirect+(redirect==='/login'?'?returnTo='+encodeURIComponent(returnTo):''));
     setCurrentPath(redirect);
     setSelectedDoctor(null);
     setIsLoginModalOpen(redirect === '/login');
@@ -341,13 +342,13 @@ const App: React.FC = () => {
       case isDoctorProfilePath:
         return (selectedDoctor || doctorIdFromPath) ? (
           <DoctorProfile key={currentPath}
-            doctor={selectedDoctor!} 
+            doctor={selectedDoctor!}
             doctorId={doctorIdFromPath || undefined}
-            onBack={() => navigate('/patient/home')} 
-            onBookSuccess={handleBookSuccess} 
-            userRole={userRole} 
-            onLoginRequest={() => { setPendingAction('BOOKING'); setIsLoginModalOpen(true); }} 
-            onNavigate={navigate} 
+            onBack={() => navigate('/patient/home')}
+            onBookSuccess={handleBookSuccess}
+            userRole={userRole}
+            onLoginRequest={() => { sessionStorage.setItem('dococlock-return-to',currentPath+'?book=1');setPendingAction('BOOKING'); setIsLoginModalOpen(true); }}
+            onNavigate={navigate}
           />
         ) : <Home onNavigate={navigate} onSelectDoctor={handleSelectDoctor} userRole={userRole} focusSearchTrigger={focusSearchTrigger} onLoginClick={() => openLoginModal(UserRole.PATIENT)} onRegisterClick={openRegisterModal} />;
       case currentPath === '/patient/appointments': return isPatient ? <Appointments onNavigate={navigate} /> : <Home onNavigate={navigate} onSelectDoctor={handleSelectDoctor} userRole={userRole} onLoginClick={() => openLoginModal(UserRole.PATIENT)} onRegisterClick={openRegisterModal} />;
@@ -440,14 +441,8 @@ const App: React.FC = () => {
   };
 
   const PageLoader = () => (
-    <div className="flex items-center justify-center min-h-[60vh] animate-in fade-in duration-300">
-      <div className="flex flex-col items-center gap-4">
-        <div className="relative">
-          <div className="w-12 h-12 border-4 border-slate-100 rounded-full"></div>
-          <div className="w-12 h-12 border-4 border-teal-500 rounded-full border-t-transparent animate-spin absolute top-0 left-0"></div>
-        </div>
-        <div className="text-slate-400 font-bold text-sm tracking-widest uppercase">Loading View...</div>
-      </div>
+    <div role="status" aria-label="Loading page" className="mx-auto w-full max-w-6xl min-h-[60vh] p-6 space-y-6">
+      <p className="text-ink-700">Loading page…</p><div aria-hidden="true" className="h-8 w-2/3 rounded-lg bg-slate-200"/><div aria-hidden="true" className="grid sm:grid-cols-2 gap-6"><div className="h-56 rounded-2xl bg-slate-100"/><div className="h-56 rounded-2xl bg-slate-100"/></div>
     </div>
   );
 
@@ -458,7 +453,7 @@ const App: React.FC = () => {
     else if (userRole === UserRole.BRANCH_MANAGER) navigate('/');
   };
 
-  if(authLoading && !publicPage) return <PageLoader/>;
+  if(authLoading && (!publicPage || matchesDoctorProfile(currentPath) || currentPath==='/patient/home')) return <PageLoader/>;
   return (
     <Layout
       userRole={userRole}

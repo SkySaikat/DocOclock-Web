@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import {supabase} from '../../supabase';
+import {validPatientPhone} from '../../utils/booking';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Appointment, Gender } from '../../types';
 import { Loader2, Minus, Plus, X, CalendarCheck, UserSquare, FileText, ChevronDown } from 'lucide-react';
 import { DashboardButton, MaskIcon } from '../../components/dashboard';
@@ -42,6 +44,8 @@ export const PatientManualRegistry: React.FC<PatientManualRegistryProps> = ({ on
         serialNumber: ''
     });
 
+    const requestId=useRef(crypto.randomUUID());
+    const [formError,setFormError]=useState('');
     const today = getLocalISODate();
 
     useEffect(() => {
@@ -73,44 +77,13 @@ export const PatientManualRegistry: React.FC<PatientManualRegistryProps> = ({ on
         loadData();
     }, [doctor?.id]);
 
-    useEffect(() => {
-        const fetchNextSerial = async () => {
-            if (!doctor?.id || !selectedChamberId) return;
-            try {
-                const existingApps = await fetchAppointments({
-                    doctorId: doctor.id,
-                    hospitalId: selectedChamberId,
-                    date: today
-                });
-                const existingSerials = new Set(existingApps.map(a => Number(a.serialNumber)));
-                const chamber = chambers.find(c => c.id === selectedChamberId);
-                const maxCapacity = chamber?.dailyBookingLimit || 30;
-
-                // Suggest from reserved pool [1, reservedSlotsCount] first
-                let nextSerial = 1;
-                while (existingSerials.has(nextSerial) && nextSerial <= reservedSlotsCount) {
-                    nextSerial++;
-                }
-
-                // If reserved pool is full, suggest from the rest of the capacity
-                if (nextSerial > reservedSlotsCount) {
-                    nextSerial = reservedSlotsCount + 1;
-                    while (existingSerials.has(nextSerial) && nextSerial <= maxCapacity) {
-                        nextSerial++;
-                    }
-                }
-
-                if (nextSerial > maxCapacity) {
-                    setFormData(prev => ({ ...prev, serialNumber: '' }));
-                } else {
-                    setFormData(prev => ({ ...prev, serialNumber: nextSerial.toString() }));
-                }
-            } catch (error) {
-                console.error('Error fetching next serial:', error);
-            }
-        };
-        fetchNextSerial();
-    }, [doctor?.id, selectedChamberId, today]);
+    useEffect(()=>{
+      if(!doctor?.id || !selectedChamberId)return;
+      let active=true;
+      fetchQueueSession(doctor.id,selectedChamberId,today).then(session=>{if(active){setQueueSession(session);setReservedSlotsCount(session.reservedSlotsCount);}}).catch(()=>setFormError('Chamber settings could not be loaded.'));
+      setFormData(prev=>({...prev,serialNumber:''}));
+      return ()=>{active=false;};
+    },[doctor?.id,selectedChamberId,today]);
 
     const selectedChamber = useMemo(() =>
         chambers.find(c => c.id === selectedChamberId),
@@ -145,79 +118,24 @@ export const PatientManualRegistry: React.FC<PatientManualRegistryProps> = ({ on
         e.preventDefault();
         if (!doctor || !selectedChamber || !formData.name || !formData.phone) return;
 
-        // Capacity Guard
-        const maxCapacity = selectedChamber.dailyBookingLimit || 30;
-        const availableMax = maxCapacity - reservedSlotsCount;
-        const requestedSerial = parseInt(formData.serialNumber) || 1;
-
-        if (requestedSerial > maxCapacity) {
-            showToast(`This chamber has a total limit of ${maxCapacity} patients.`, 'warning');
-            return;
-        }
+        if(isSubmitting)return;
+        if(formData.name.trim().length<2 || !validPatientPhone(formData.phone)) {setFormError('Enter a name and a valid Bangladesh mobile number.');return;}
+        setIsSubmitting(true);setFormError('');
         try {
-            const finalSerial = parseInt(formData.serialNumber) || 1;
-
-            // Duplicate Check
-            const existingApps = await fetchAppointments({
-                doctorId: doctor.id,
-                hospitalId: selectedChamber.id,
-                date: today
-            });
-            const isTaken = existingApps.some(a => Number(a.serialNumber) === finalSerial && a.status !== 'cancelled');
-            if (isTaken) {
-                showToast(`Serial #${finalSerial} is already assigned to another patient. Please choose a different number.`, 'warning');
-                setIsSubmitting(false);
-                return;
-            }
-
-            const newApp: Appointment = {
-                id: `app-manual-${Date.now()}`,
-                patientId: `p-manual-${Date.now()}`,
-                patientName: formData.name,
-                patientPhone: formData.phone,
-                patientAge: parseInt(formData.age) || undefined,
-                patientGender: formData.gender,
-                doctorId: doctor.id,
-                doctorName: doctor.name || 'Doctor',
-                hospitalId: selectedChamber.id,
-                hospitalName: selectedChamber.hospitalName,
-                chamberName: selectedChamber.hospitalName,
-                chamberLocation: selectedChamber.address,
-                fee: selectedChamber.feeNormal,
-                date: today,
-                time: 'Walk-in',
-                status: 'waiting',
-                serialNumber: finalSerial,
-                isReserved: false,
-                isVisibleToPatient: true,
-                hasPrescription: false,
-                cancelledAt: null,
-                completedAt: null,
-                arrivalTime: Date.now(),
-                consultationStartTime: null,
-                consultationEndTime: null
-            };
-
-            await upsertAppointment(newApp);
-
-            setSuccessMessage(true);
-            showToast(`${formData.name} registered as serial #${finalSerial} and added to today's queue.`, 'success');
-            setStep(0);
-            // Refresh serial for next entry
-            const nextSerial = finalSerial + 1;
-            setFormData({ name: '', phone: '', age: '', gender: 'Male', serialNumber: nextSerial.toString() });
-            setTimeout(() => setSuccessMessage(false), 3000);
-        } catch (error) {
-            console.error('Error booking walk-in:', error);
-            showToast('Failed to register patient. Please try again.', 'error');
-        } finally {
-            setIsSubmitting(false);
-        }
+            const {data,error}=await supabase.rpc('register_walk_in',{p_chamber_id:selectedChamber.id,p_request_id:requestId.current,p_name:formData.name.trim(),p_phone:formData.phone,p_age:formData.age?Number(formData.age):null,p_gender:formData.gender,p_slot:formData.serialNumber?Number(formData.serialNumber):null});
+            if(error)throw error;
+            showToast(`${formData.name} registered as serial #${data.serial_number} and added to today's queue.`,'success');
+            requestId.current=crypto.randomUUID();setStep(0);
+            setFormData({name:'',phone:'',age:'',gender:'Male',serialNumber:''});
+        } catch(error:any) {
+            const message=error?.code==='P0001'?error.message:'Registration could not be saved. Refresh and retry. Your request can safely be retried.';
+            setFormError(message);showToast(message,'error');
+        } finally {setIsSubmitting(false);}
     };
 
     const closeTo = () => onNavigate('/doctor/appointments');
     const maxCapacity = selectedChamber?.dailyBookingLimit || 30;
-    const canNext = step === 0 ? !!selectedChamber : step === 1 ? !!formData.name && !!formData.phone : true;
+    const canNext = step === 0 ? !!selectedChamber : step === 1 ? formData.name.trim().length>=2 && validPatientPhone(formData.phone) : true;
 
     return (
         // Rendered as Figma's centred booking modal (612 wide) on the page; the route stays /doctor/manual-booking.
@@ -236,6 +154,7 @@ export const PatientManualRegistry: React.FC<PatientManualRegistryProps> = ({ on
                 </div>
 
                 <BookSteps step={step} />
+                {formError && <p role="alert" className="text-red-700">{formError}</p>}
 
                 {isLoading ? (
                     <div className="flex min-h-[160px] items-center justify-center gap-3 text-ds-body text-content-tertiary">
@@ -262,7 +181,7 @@ export const PatientManualRegistry: React.FC<PatientManualRegistryProps> = ({ on
                             <input type="text" required value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} className={FIELD} placeholder="Enter patient name" />
                         </Field>
                         <Field label="Age">
-                            <input type="number" value={formData.age} onChange={e => setFormData({ ...formData, age: e.target.value })} className={FIELD} placeholder="Enter Age" />
+                            <input type="number" min="0" max="130" value={formData.age} onChange={e => setFormData({ ...formData, age: e.target.value })} className={FIELD} placeholder="Enter Age" />
                         </Field>
                         <Field label="Gender">
                             <Select value={formData.gender} onChange={v => setFormData({ ...formData, gender: v as Gender })} options={['Male', 'Female'].map(g => ({ value: g, label: g }))} />
@@ -270,7 +189,8 @@ export const PatientManualRegistry: React.FC<PatientManualRegistryProps> = ({ on
                         <div />
                         <div className="col-span-2">
                             <Field label="Phone Number">
-                                <input type="tel" required value={formData.phone} onChange={e => setFormData({ ...formData, phone: e.target.value })} className={`${FIELD} border border-ink-100 bg-white`} placeholder="01XXXXXXXXX" />
+                                <input type="tel" aria-label="Phone Number" required value={formData.phone} onChange={e => setFormData({ ...formData, phone: e.target.value })} className={`${FIELD} border border-ink-100 bg-white`} placeholder="01XXXXXXXXX" aria-describedby="walk-in-phone-hint" />
+                                <span id="walk-in-phone-hint" className="text-sm text-ink-700">Use 01 followed by 9 digits, or +880 format.</span>
                             </Field>
                         </div>
                     </div>
@@ -278,7 +198,7 @@ export const PatientManualRegistry: React.FC<PatientManualRegistryProps> = ({ on
                     <div className="flex flex-col gap-4">
                         <Field label="Reserved Slot">
                             <div className={`${FIELD} flex items-center justify-between`}>
-                                <span className="text-content-secondary">{reservedSlotsCount} reserved · serials {maxCapacity - reservedSlotsCount + 1}–{maxCapacity}</span>
+                                <span className="text-content-secondary">{reservedSlotsCount>0?`${reservedSlotsCount} reserved · slots 1–${reservedSlotsCount}`:'No slots reserved'}</span>
                                 <span className="flex items-center gap-1">
                                     <button type="button" aria-label="Fewer reserved slots" onClick={() => handleSaveReservedCount(Math.max(0, reservedSlotsCount - 1))} disabled={isSavingReserved}
                                         className="grid size-7 place-items-center rounded-full bg-white text-content-secondary disabled:opacity-50"><Minus size={12} /></button>
@@ -287,9 +207,9 @@ export const PatientManualRegistry: React.FC<PatientManualRegistryProps> = ({ on
                                 </span>
                             </div>
                         </Field>
-                        <Field label="Slot No">
-                            <input type="number" value={formData.serialNumber} onChange={e => setFormData({ ...formData, serialNumber: e.target.value })} className={FIELD} aria-describedby="slot-hint" />
-                            <span id="slot-hint" className="text-ds-small text-content-tertiary">Assigned automatically — you can change it.</span>
+                        <Field label="Preferred queue slot (optional)">
+                            <input type="number" min="1" max={maxCapacity} value={formData.serialNumber} onChange={e => setFormData({ ...formData, serialNumber: e.target.value })} className={FIELD} aria-describedby="slot-hint" />
+                            <span id="slot-hint" className="text-ds-small text-content-tertiary">Leave blank for the first free place. The final serial is assigned when registration succeeds.</span>
                         </Field>
                     </div>
                 )}

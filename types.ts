@@ -153,7 +153,7 @@ export interface Appointment {
   arrivalTime: number | null;
   consultationStartTime: number | null;
   consultationEndTime: number | null;
-  cancelledBy?: "patient" | "doctor";
+  cancelledBy?: "patient" | "doctor" | "rescheduled";
 }
 
 
@@ -236,4 +236,5 @@ export interface MedicineAlert {
   startDate: string;
   durationDays: number;
   completed: boolean;
+  beforeAfterMeal?: string;
 }

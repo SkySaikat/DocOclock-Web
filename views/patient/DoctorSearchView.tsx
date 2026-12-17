@@ -28,27 +28,32 @@ export const DoctorSearchView: React.FC<DoctorSearchViewProps> = ({
     onSelectDoctor,
     initialCategory = 'All'
 }) => {
-    const [searchTerm, setSearchTerm] = useState('');
+    const query=new URLSearchParams(window.location.search);
+    const initialFilter=query.get('filter') || initialCategory;
+    const [searchTerm, setSearchTerm] = useState(query.get('q') || '');
     // A department / symptom pick (from the picker, or arriving from the home page as "dept:7" / "symptom:1") filters by
     // department; a plain category string (older entry points) keeps using the Type dropdown.
-    const [filter, setFilter] = useState<DoctorFilter | null>(() => decodeFilter(initialCategory));
-    const [selectedType, setSelectedType] = useState(initialCategory === 'All' || decodeFilter(initialCategory) ? 'All' : initialCategory);
+    const [filter, setFilter] = useState<DoctorFilter | null>(() => decodeFilter(initialFilter));
+    const [selectedType, setSelectedType] = useState(query.get('type') || (initialFilter === 'All' || decodeFilter(initialFilter) ? 'All' : initialFilter));
     const resultsRef = useRef<HTMLDivElement>(null);
-    const [selectedExperience, setSelectedExperience] = useState(0);
+    const [selectedExperience, setSelectedExperience] = useState(Math.max(0,Math.min(EXPERIENCE_BANDS.length-1,Math.floor(Number(query.get('experience')))||0)));
     const [isTypeOpen, setIsTypeOpen] = useState(false);
     const [isExpOpen, setIsExpOpen] = useState(false);
     const [doctors, setDoctors] = useState<Doctor[]>(()=>getCachedDoctors() || []);
     const [isLoading, setIsLoading] = useState(()=>!getCachedDoctors());
     const [directoryError,setDirectoryError]=useState(false);
     // Figma List Page 396:12430: "Sort By Recommendation" + numbered pagination (presentational over the filtered list).
-    const [sortBy, setSortBy] = useState<SortKey>('recommended');
-    const [page, setPage] = useState(1);
+    const [sortBy, setSortBy] = useState<SortKey>(SORTS.some(o=>o.id===query.get('sort'))?query.get('sort') as SortKey:'recommended');
+    const [page, setPage] = useState(Math.max(1,Math.floor(Number(query.get('page')))||1));
+    const specialtyOptions=useMemo(()=>Array.from(new Set([...SPECIALTIES,...doctors.map(d=>d.specialty).filter(Boolean)])),[doctors]);
+    useEffect(()=>{const p=new URLSearchParams();if(searchTerm)p.set('q',searchTerm);if(selectedType!=='All')p.set('type',selectedType);if(selectedExperience)p.set('experience',String(selectedExperience));if(sortBy!=='recommended')p.set('sort',sortBy);if(page>1)p.set('page',String(page));if(filter)p.set('filter',`${filter.kind==='department'?'dept':'symptom'}:${filter.id}`);window.history.replaceState({},'',window.location.pathname+(p.size?'?'+p.toString():''));},[searchTerm,selectedType,selectedExperience,sortBy,page,filter]);
+    useEffect(()=>{const restore=()=>{const p=new URLSearchParams(window.location.search);setSearchTerm(p.get('q')||'');setSelectedType(p.get('type')||'All');setSelectedExperience(Math.max(0,Math.min(EXPERIENCE_BANDS.length-1,Math.floor(Number(p.get('experience')))||0)));setSortBy(SORTS.some(o=>o.id===p.get('sort'))?p.get('sort') as SortKey:'recommended');setFilter(decodeFilter(p.get('filter')||''));setPage(Math.max(1,Math.floor(Number(p.get('page')))||1));};window.addEventListener('popstate',restore);return ()=>window.removeEventListener('popstate',restore);},[]);
     const sortMenu = useMenu();
     const typeMenu = useMenu();
     const expMenu = useMenu();
 
     useEffect(() => {
-        const next = decodeFilter(initialCategory);
+        const next = decodeFilter(initialFilter);
         if (next) { setFilter(next); setSelectedType('All'); setPage(1); }
     }, [initialCategory]);
 
@@ -125,7 +130,7 @@ export const DoctorSearchView: React.FC<DoctorSearchViewProps> = ({
                         <button type="button" aria-haspopup="menu" aria-expanded={typeMenu.open} onClick={() => { typeMenu.setOpen(o => !o); expMenu.close(); }} className={PILL}>
                             {selectedType === 'All' ? 'Type' : selectedType} <ChevronDown size={16} className={`transition-transform duration-ds-fast ${typeMenu.open ? 'rotate-180' : ''}`} />
                         </button>
-                        {typeMenu.open && <SortMenu options={SPECIALTIES.map(sp => ({ id: sp, label: sp }))} value={selectedType} onSelect={id => { setSelectedType(id); setFilter(null); setPage(1); }} onClose={typeMenu.close} className="w-[180px]" />}
+                        {typeMenu.open && <SortMenu options={specialtyOptions.map(sp => ({ id: sp, label: sp }))} value={selectedType} onSelect={id => { setSelectedType(id); setFilter(null); setPage(1); }} onClose={typeMenu.close} className="w-[180px]" />}
                     </div>
                     <div ref={expMenu.ref} className="relative">
                         <button type="button" aria-haspopup="menu" aria-expanded={expMenu.open} onClick={() => { expMenu.setOpen(o => !o); typeMenu.close(); }} className={PILL}>

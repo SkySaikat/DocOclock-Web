@@ -130,6 +130,34 @@ for(let i=1;i<=4;i++) {
  const free=(await db.query('select public.booking_availability($1,$2) as a',[tiny,date])).rows[0].a;
  assert.equal(free.count,0);assert.deepEqual(free.takenSerials,[]);
 }
+
+// Evening QC: elapsed times are rejected even when called directly, and walk-ins are atomic.
+await asRole('postgres');
+const elapsedChamber='10000000-0000-0000-0000-000000000098';
+await db.exec(`insert into public.chambers(id,doctor_id,hospital_name,address,consultation_fee,daily_booking_limit,consultation_duration_minutes) values('${elapsedChamber}','${doctor}','QA elapsed fixture','Test',500,1,1);
+insert into public.schedules(chamber_id,day_of_week,start_time,end_time,max_patients) select '${elapsedChamber}',x::text,'00:00','23:59',1 from generate_series(0,6) x;`);
+const today=(await db.query("select (now() at time zone 'Asia/Dhaka')::date::text as d")).rows[0].d;
+await asRole('authenticated',patient);
+await assert.rejects(db.query("select public.book_appointment($1,$2,$3,'QC elapsed',null,null,1)",[elapsedChamber,today,'40000000-0000-0000-0000-000000000001']),/time has passed|session has ended/);
+await assert.rejects(db.query("select public.book_appointment($1,$2,$3,'QC elapsed')",[elapsedChamber,today,'40000000-0000-0000-0000-000000000002']),/No future time slots|session has ended/);
+const walkRequest='40000000-0000-0000-0000-000000000003';
+const walk=()=>db.query("select public.register_walk_in($1,$2,'QA Walk In','01300000000',30,'Other',null) as a",[chamber,walkRequest]);
+await assert.rejects(walk(),/Not authorized/);
+await asRole('authenticated',assistant);await assert.rejects(walk(),/Not authorized/);
+await asRole('authenticated',doctor);
+await assert.rejects(db.query("select public.register_walk_in($1,$2,'QA Walk In','bad')",[chamber,walkRequest]),/valid Bangladesh mobile/);
+const walkin=(await walk()).rows[0].a;
+assert.equal(walkin.appointment_date,today);assert.equal(walkin.status,'waiting');assert.equal(walkin.payment_status,'unpaid');
+assert.match(walkin.id,/^[0-9a-f-]{36}$/);assert.equal((await walk()).rows[0].a.id,walkin.id);
+await db.query("select public.transition_appointment($1,'consulting')",[walkin.id]);
+await db.query('select public.save_prescription($1)',[{id:'QA-WALKIN-RX',appointmentId:walkin.id,diagnosis:'QA fixture only',medicines:[{name:'QA fixture',dosage:'1+0+0',durationDays:1,beforeAfterMeal:'after',startDate:today}]}]);
+await db.query("select public.transition_appointment($1,'completed')",[walkin.id]);
+assert.equal((await db.query('select status from public.appointments where id=$1',[walkin.id])).rows[0].status,'completed');
+await asRole('authenticated',other);
+const movedWithSlot=(await db.query('select public.reschedule_appointment($1,$2,$3,2) as a',[moved.id,date,'40000000-0000-0000-0000-000000000004'])).rows[0].a;
+assert.equal(movedWithSlot.booking_slot_number,2);
+assert.equal((await db.query('select cancelled_by from public.appointments where id=$1',[moved.id])).rows[0].cancelled_by,'rescheduled');
+console.log('PASS: elapsed-slot rejection, staff-only validated/idempotent walk-in → consultation → prescription → completion, reschedule slot and history labels.');
 await db.exec('reset role');
 await db.close();
 console.log('PASS: anonymous isolation, private profiles, role escalation denial, cross-patient isolation, queue redaction, idempotency, duplicates, serial allocation, cancellation notifications, consultation transitions prescription atomicity/isolation, paid-status authorization, reschedule rollback, and rate-limit boundaries/privileges.');

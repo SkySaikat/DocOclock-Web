@@ -55,7 +55,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onClose, onLoginSuccess,
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!password) return;
+    if (!password || (mode==='assistant-login' && !loginPhone.trim())) {setError('Enter your phone number and password.');return;}
 
     setIsLoading(true);
     setError(null);

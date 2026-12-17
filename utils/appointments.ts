@@ -50,3 +50,5 @@ export function queueEstimate({ appointment, queue, now = new Date(), duration =
     arrivalTime: new Date(Math.max(now.getTime(), estimatedTime.getTime() - 15 * 60000)),
     servingToken: serving?.serialNumber ?? 0, totalToday: queue.filter(a => a.status !== 'cancelled' && a.status !== 'expired').length, queue };
 }
+
+export const appointmentsForSession=(appointments:Appointment[],doctorId:string,chamberId:string,date:string)=>appointments.filter(a=>a.doctorId===doctorId && a.hospitalId===chamberId && a.date===date);

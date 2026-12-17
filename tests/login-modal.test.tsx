@@ -34,3 +34,9 @@ it('lets the user enter and submit the complete eight-digit email code',async()=
  expect(emailFlow.verifyOTP).toHaveBeenCalledWith('12345678');
  view.unmount();
 });
+it('shows a visible error when the assistant form is submitted empty',()=>{
+ const view=render(<LoginModal onClose={vi.fn()} onLoginSuccess={vi.fn()} onDoctorLoginClick={vi.fn()}/>);
+ fireEvent.click(view.getByText(/Clinic Assistant/));
+ fireEvent.submit(view.container.querySelector('form')!);
+ expect(view.getByText('Enter your phone number and password.')).toBeTruthy();view.unmount();
+});

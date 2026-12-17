@@ -75,7 +75,7 @@ export const DoctorRevealCard: React.FC<DoctorRevealCardProps> = ({
                   <span className="relative block h-4 w-4">
                      <img src="/assets/figma/icon-star.svg" alt="" aria-hidden="true" className="absolute left-[2.45%] top-0 h-[90.45%] w-[95.1%]" />
                   </span>
-                  <span>{rating || 'No reviews'}</span>
+                  <span>View profile reviews</span>
                </div>
             </div>
 
@@ -88,10 +88,10 @@ export const DoctorRevealCard: React.FC<DoctorRevealCardProps> = ({
                   </span>
                </div>
                <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-[24px] bg-ink-50">
-                  <span className="text-[36px] leading-[44px] text-content-primary">{patients}+</span>
+                  <span className="text-[36px] leading-[44px] text-content-primary">View</span>
                   <span className="flex items-center gap-1 text-[14px] leading-[17px] text-content-tertiary">
                      <img src="/assets/figma/landing-pages/icon-people-outline-16.svg" alt="" aria-hidden="true" className="h-4 w-4" />
-                     Patients
+                     Availability
                   </span>
                </div>
             </div>

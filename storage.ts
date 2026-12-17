@@ -309,6 +309,7 @@ export const fetchMedicineAlerts = async (patientId: string): Promise<MedicineAl
             doctorId: rx.doctorId,
             hospitalId: rx.hospitalId,
             medicineName: med.name,
+            beforeAfterMeal: med.beforeAfterMeal,
             dosage: med.dosage,
             startDate: med.startDate,
             durationDays: med.durationDays,
@@ -366,10 +367,10 @@ export const getMedicineAlerts = (): MedicineAlert[] => {
   return [];
 };
 
-export const toggleMedicineAlert = (alertId: string) => {
+export const toggleMedicineAlert = (alertId: string, completed?: boolean) => {
   if (!isBrowser) return;
   const takenMap = getMedicineTakenMap();
-  takenMap[alertId] = !takenMap[alertId];
+  takenMap[alertId] = completed ?? !takenMap[alertId];
   saveMedicineTakenMap(takenMap);
 };
 

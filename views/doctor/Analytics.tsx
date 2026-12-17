@@ -59,7 +59,7 @@ export const DoctorAnalytics: React.FC<{ onNavigate?: (path: string) => void }> 
       // Calendar periods use clinic dates, not the viewer's timezone.
       const weekStart=new Date(Date.parse(todayStr+'T00:00:00Z')-getWeekdayNumber(todayStr)*86400000).toISOString().slice(0,10);
       const start=timeFilter==='today'?todayStr:timeFilter==='week'?weekStart:timeFilter==='month'?todayStr.slice(0,7)+'-01':todayStr.slice(0,4)+'-01-01';
-      const filteredApps=hospitalFiltered.filter(a=>a.date>=start && a.date<=todayStr);
+      const filteredApps=hospitalFiltered.filter(a=>a.date>=start && a.date<=todayStr && a.cancelledBy!=='rescheduled');
 
       // Trend Data Grouping (Exclude cancelled from active counts, only completed for revenue)
       const trendMap = new Map<string, { name: string, patients: number, revenue: number }>();

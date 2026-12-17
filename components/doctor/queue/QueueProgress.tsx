@@ -43,6 +43,7 @@ export const QueueProgress: React.FC<QueueProgressProps> = ({ completed, remaini
           ? Array.from({ length: 25 }, (_, i) => <span key={i} className="h-9 min-w-px flex-1 rounded-ds-sm bg-surface" />)
           : bars.map(b => <span key={b.id} className={`h-9 min-w-px flex-1 rounded-ds-sm ${b.cls}`} />)}
       </div>
+      <p className="text-sm text-ink-700">Bar shows proportions, not one segment per patient.</p>
       <ul className="flex items-center justify-between w-full">
         {GROUPS.map((g, gi) => (
           <li key={g.key} className="flex flex-col items-center gap-2">

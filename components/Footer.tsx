@@ -14,7 +14,7 @@ interface FooterProps {
 
 export const Footer: React.FC<FooterProps> = ({ onNavigate, onRegister, onLogin }) => {
   const { ref: ctaRef, inView } = useInView<HTMLDivElement>(0.3);
-  const rise = (i: number) => ({ className: inView ? 'dc-rise' : 'opacity-0', style: { '--i': i * 1.6 } as React.CSSProperties });
+  const rise = (i: number) => ({ className: 'dc-rise', style: { '--i': i * 1.6 } as React.CSSProperties });
 
   return (
     <footer
@@ -100,7 +100,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onRegister, onLogin 
               Find doctors, learn how booking works, or contact the platform team.
             </p>
             <nav aria-label="Website information" className="flex flex-wrap gap-5 text-white">
-              <a href="/patient/doctors">Find doctors</a><a href="/about-us">About us</a><a href="/for-doctors">For doctors</a><a href="/contact-us">Contact</a><a href="/website.md">Website guide</a>
+              <a href="/patient/doctors">Find doctors</a><a href="/about-us">About us</a><a href="/for-doctors">For doctors</a><a href="/contact-us">Contact</a><a href="/website.md">Website guide (Markdown)</a>
             </nav>
           </div>
         </div>

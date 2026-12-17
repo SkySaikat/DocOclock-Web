@@ -30,7 +30,7 @@ export const HospitalsPage: React.FC = () => {
         <div className="pt-12 pb-14 flex flex-col items-center text-center gap-6">
           <SectionEyebrowHeader eyebrow="Our Network" title="Hospitals" center />
           <p className="text-ink-500 text-base max-w-xl leading-relaxed">
-            Partner hospitals and clinics where Dococlock-verified doctors see patients.
+            Partner hospitals and clinics where listed doctors see patients.
           </p>
         </div>
 

@@ -1,3 +1,4 @@
+import {slotHasPassed,chamberSlots} from '../../utils/booking';
 import { consultationMinutes, doctorDisplayName, queueEstimate } from '../../utils/appointments';
 import React, { useState, useEffect, useRef } from 'react';
 import { Doctor, Chamber, UserRole, Relationship, Appointment } from '../../types';
@@ -27,7 +28,8 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
   const [doctor, setDoctor] = useState<Doctor | null>(initialDoctor || null);
   const [activeTab, setActiveTab] = useState<'About' | 'Availability' | 'Experience' | 'Education' | 'Reviews'>('About');
   const { autoSync, isConnected: calConnected } = useGoogleCalendar();
-  const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
+  const [isBookingModalOpen, setIsBookingModalOpen] = useState(()=>new URLSearchParams(window.location.search).get('book')==='1' && userRole===UserRole.PATIENT);
+  useEffect(()=>{if(userRole===UserRole.PATIENT && new URLSearchParams(window.location.search).get('book')==='1')setIsBookingModalOpen(true);},[userRole]);
   const bookingDialogRef=useDialogFocus(isBookingModalOpen,()=>setIsBookingModalOpen(false));
   const [confirmedApp, setConfirmedApp] = useState<Appointment | null>(null);
   const [bookingStep, setBookingStep] = useState(1);
@@ -82,7 +84,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
     if(profileError){document.querySelector('meta[name="robots"]')?.setAttribute('content','noindex,follow');return;}
     if(doctor){document.title=`${doctorDisplayName(doctor.name)} | DocOclock`;document.querySelector('meta[property="og:title"]')?.setAttribute('content',document.title);}
   },[doctor,profileError]);
-  const [selectedDate, setSelectedDate] = useState(getLocalISODate());
+  const [selectedDate, setSelectedDate] = useState(()=>{const d=new URLSearchParams(window.location.search).get('date');return d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d>=getLocalISODate()?d:getLocalISODate();});
   const [availableChambers, setAvailableChambers] = useState<Chamber[]>([]);
   const [selectedChamber, setSelectedChamber] = useState<Chamber | null>(null);
 
@@ -94,12 +96,18 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
   const bookingRequestId = useRef(crypto.randomUUID());
   const [isBooking, setIsBooking] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
+  const [bookingNow,setBookingNow]=useState(Date.now());
+  useEffect(()=>{const timer=setInterval(()=>setBookingNow(Date.now()),15000);return ()=>clearInterval(timer);},[]);
+  useEffect(()=>setBookingError(null),[selectedDate,selectedChamber?.id,isAddingNew,newPatientData.name]);
 
   // Time slot & visit details
   const [selectedTimeSlot, setSelectedTimeSlot] = useState<{ serial: number; time: string } | null>(null);
   const [chiefComplaint, setChiefComplaint] = useState('');
   const [visitType, setVisitType] = useState('new_patient');
   const [takenSerials, setTakenSerials] = useState<Set<number>>(new Set());
+
+  useEffect(()=>{if(userRole!==UserRole.PATIENT)return;const p=new URLSearchParams(window.location.search);if(isBookingModalOpen){p.set('book','1');p.set('date',selectedDate);}else{p.delete('book');p.delete('date');}window.history.replaceState({},'',window.location.pathname+(p.size?'?'+p.toString():''));},[isBookingModalOpen,selectedDate,userRole]);
+  useEffect(()=>{const restore=()=>setIsBookingModalOpen(new URLSearchParams(window.location.search).get('book')==='1');window.addEventListener('popstate',restore);return ()=>window.removeEventListener('popstate',restore);},[]);
 
   // Reviews state
   const [reviews, setReviews] = useState<any[]>([]);
@@ -109,7 +117,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
 
   useEffect(() => {
-    if (activeTab === 'Reviews' && doctor?.id) {
+    if (doctor?.id) {
       fetchDoctorReviews(doctor.id).then(setReviews);
     }
   }, [activeTab, doctor?.id]);
@@ -121,7 +129,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
   useEffect(() => {
     if (selectedDate && isBookingModalOpen) {
       const dayNumeric = getWeekdayNumber(selectedDate);
-      const matches = chambers.filter(c => c.scheduleDays?.includes(dayNumeric) || c.schedule.some(s => s.day === dayNumeric));
+      const matches = chambers.filter(c => c.schedule.some(s => Number(s.day)===dayNumeric && !slotHasPassed(selectedDate,s.endTime,bookingNow)));
       setAvailableChambers(matches as any);
 
       if (selectedChamber && !matches.some(m => m.id === selectedChamber.id)) {
@@ -130,7 +138,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
         setSelectedChamber(matches[0] as any);
       }
     }
-  }, [selectedDate, chambers, isBookingModalOpen]);
+  }, [selectedDate, chambers, isBookingModalOpen,bookingNow]);
 
   // Keep stale responses from another date out of the slot picker.
   useEffect(() => {
@@ -172,13 +180,15 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
   ];
 
   const canAdvanceFromStep = (step: number) => {
-    if (step === 1) return !!selectedChamber;
+    if (step === 1) return !!selectedChamber && !isLoadingChambers;
+    if(step === 2 && selectedChamber && Number((selectedChamber as any).consultationDurationMinutes)>0) return !availabilityLoading && !bookingError && chamberSlots(selectedChamber as any,selectedDate,bookingNow).some(s=>!s.elapsed && !takenSerials.has(s.serial)) && (!selectedTimeSlot || !slotHasPassed(selectedDate,selectedTimeSlot.time,bookingNow));
     if (step === 3) return !isAddingNew || newPatientData.name.trim().length > 0;
     return true;
   };
 
   const handleConfirmBooking = async () => {
-    if (!selectedChamber || !selectedDate || !session) return;
+    if (!selectedChamber || !selectedDate || !session || isBooking) return;
+    if(selectedTimeSlot && slotHasPassed(selectedDate,selectedTimeSlot.time)){setBookingError("That appointment time has passed. Choose a later slot.");setBookingStep(2);return;}
     setIsBooking(true);
     setBookingError(null);
 
@@ -282,7 +292,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
     ['Consultation Fee', consultFee != null ? <>৳{consultFee} <span className="ml-2 text-content-tertiary">payable at chamber</span></> : isLoadingChambers ? 'Loading fee…' : 'Confirm with chamber'],
     ['Follow-Up Fee', isLoadingChambers ? 'Loading fee…' : followUpFee != null ? <>৳{followUpFee}</> : 'Confirm the follow-up fee with the chamber'],
     ['Experience', `${doctor.experienceYears || (doctor as any).experience_years || 0}+ years`],
-    ['Patients Treated', `${doctor.totalPatients || (doctor as any).total_patients || 0}+`],
+
   ];
 
   const minFee = chambers.length ? Math.min(...chambers.map((c: any) => Number(c.feeNormal) || 0)) : null;
@@ -295,8 +305,8 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
   const stats: { label: string; value: React.ReactNode }[] = [
     { label: 'Experience', value: `${expYears}+ Years` },
     { label: 'BMDC Number', value: bmdc },
-    { label: 'Rating', value: <span className="flex items-center gap-1"><Star size={15} className="fill-amber-400 text-amber-400" />{doctor.rating > 0 ? doctor.rating : 'Not yet rated'}</span> },
-    { label: 'Patients', value: `${patientsCount}+` },
+    { label: 'Rating', value: <span className="flex items-center gap-1"><Star size={15} className="fill-amber-400 text-amber-400" />{reviews.length ? (reviews.reduce((sum,r)=>sum+Number(r.rating),0)/reviews.length).toFixed(1) : 'No reviews yet'}</span> },
+    { label: 'Reviews', value: String(reviews.length) },
   ];
 
   // The big, focused call to action — used in the hero card (desktop) and the sticky bar (phone).
@@ -439,7 +449,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                   <h3 className="text-ds-title-20 text-content-primary">{doctor.specialty}</h3>
                   <p className="text-ds-small text-content-tertiary">Over {doctor.experienceYears || (doctor as any).experience_years || 0} years of practice</p>
                   <p className="text-ds-paragraph leading-relaxed text-content-secondary">
-                    Clinical practice focused on {doctor.specialty}, with {doctor.totalPatients || (doctor as any).total_patients || 0}+ patients treated.
+                    Clinical practice focused on {doctor.specialty}. Contact the chamber to confirm experience and available services.
                   </p>
                 </div>
               </div>
@@ -612,7 +622,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                 </div>
 
                 {/* Floating stepper card */}
-                <div className="mx-3.5 -mt-14 relative bg-medical-50 border-8 border-white rounded-[20px] py-6 px-4 sm:px-6 shadow-[0px_8px_20px_rgb(var(--color-primary-700)_/_8%)]">
+                <div className="mx-3.5 mt-4 relative bg-medical-50 border-8 border-white rounded-[20px] py-6 px-4 sm:px-6 shadow-[0px_8px_20px_rgb(var(--color-primary-700)_/_8%)]">
                   <div className="flex items-center w-full">
                     {BOOKING_STEPS.map((step, i) => {
                       const idx = i + 1;
@@ -626,7 +636,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                             <div className={`w-9 h-9 rounded-full flex items-center justify-center transition-all duration-300 ${isOn ? 'bg-medical-400 shadow-[0_0_0_4px_rgb(var(--color-primary-400)_/_15%)]' : 'bg-white border border-medical-200'} ${isActive ? 'scale-110' : ''}`}>
                               <img src={step.icon} alt="" className={`w-4 h-4 ${isOn ? 'brightness-0 invert' : 'opacity-50'}`} />
                             </div>
-                            <p className={`text-[10px] sm:text-[12px] font-medium text-center leading-tight max-w-[74px] transition-colors duration-300 ${isOn ? 'text-medical-400' : 'text-[#96a7b8]'}`}>{step.label}</p>
+                            <p className={`text-[10px] sm:text-[12px] font-medium text-center leading-tight max-w-[74px] transition-colors duration-300 ${isOn ? 'text-medical-400' : 'text-[#595959]'}`}>{step.label}</p>
                           </div>
                         </React.Fragment>
                       );
@@ -661,7 +671,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                                 >
                                   <div>
                                     <h4 className="font-semibold text-[#171717] text-[14px]">{c.hospitalName}</h4>
-                                    <p className="text-[12px] text-[#909090] mt-0.5">{c.schedule[0]?.startTime} - {c.schedule[0]?.endTime}</p>
+                                    <p className="text-[12px] text-[#595959] mt-0.5">{c.schedule[0]?.startTime} - {c.schedule[0]?.endTime}</p>
                                   </div>
                                   <span className="text-[15px] font-semibold text-medical-500 shrink-0">৳ {c.feeNormal}</span>
                                 </button>
@@ -677,7 +687,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                     <div className="space-y-6 animate-fade-in-up">
                       <div className="flex items-center justify-between bg-medical-50 rounded-[8px] px-4 py-3">
                         <span className="text-[13px] font-medium text-[#171717]">{(selectedChamber as any).hospitalName}</span>
-                        <span className="text-[12px] text-[#909090]">{selectedDate}</span>
+                        <span className="text-[12px] text-[#595959]">{selectedDate}</span>
                       </div>
                       {(selectedChamber as any).consultationDurationMinutes > 0 ? (() => {
                         const dur = (selectedChamber as any).consultationDurationMinutes as number;
@@ -702,29 +712,30 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                             <p className="font-sans text-[15px] text-[#171717]">Choose Time Slot</p>{availabilityLoading && <p role="status">Refreshing available slots…</p>}
                             <div className="grid grid-cols-3 gap-2">
                               {slots.map(slot => {
+                                const elapsed=slotHasPassed(selectedDate,slot.time,bookingNow);
                                 const taken = takenSerials.has(slot.serial);
                                 const selected = selectedTimeSlot?.serial === slot.serial;
                                 return (
                                   <button
                                     key={slot.serial}
-                                    disabled={taken || availabilityLoading}
+                                    disabled={taken || elapsed || availabilityLoading}
                                     onClick={() => setSelectedTimeSlot(selected ? null : slot)}
-                                    className={`p-3 rounded-[8px] text-center transition-all ${taken ? 'bg-slate-50 opacity-40 cursor-not-allowed' : selected ? 'bg-medical-100 ring-2 ring-medical-500 text-medical-500' : 'bg-white drop-shadow-[0px_0px_0.5px_rgba(0,0,0,0.25)] hover:ring-1 ring-medical-200 text-[#171717]'}`}
+                                    className={`p-3 rounded-[8px] text-center transition-all ${taken || elapsed ? 'bg-slate-100 text-slate-600 cursor-not-allowed' : selected ? 'bg-medical-100 ring-2 ring-medical-500 text-medical-500' : 'bg-white drop-shadow-[0px_0px_0.5px_rgba(0,0,0,0.25)] hover:ring-1 ring-medical-200 text-[#171717]'}`}
                                   >
                                     <p className="text-xs font-semibold">{slot.label}</p>
-                                    <p className="text-[9px] text-[#909090] mt-0.5">Slot {slot.serial}</p>
-                                    {taken && <p className="text-[8px] font-bold text-rose-400 mt-0.5">Taken</p>}
+                                    <p className="text-[9px] text-[#595959] mt-0.5">Slot {slot.serial}</p>
+                                    {(taken || elapsed) && <p className="text-xs font-semibold text-slate-700 mt-0.5">{elapsed?"Time passed":"Taken"}</p>}
                                   </button>
                                 );
                               })}
                             </div>
-                            {!selectedTimeSlot && <p className="text-[11px] text-[#909090]">Choose a preferred start time, or skip for the earliest available slot. Your serial is a booking ID, not the number of people ahead. Actual times depend on the live queue.</p>}
+                            {!selectedTimeSlot && <p className="text-[11px] text-[#595959]">Choose a preferred start time, or skip for the earliest available slot. Your serial is a booking ID, not the number of people ahead. Actual times depend on the live queue.</p>}
                           </div>
                         );
                       })() : (
                         <div className="bg-medical-50 rounded-[8px] p-6 text-center">
                           <p className="text-sm font-medium text-[#171717]">You'll be assigned the next available serial</p>
-                          <p className="text-[12px] text-[#909090] mt-1">This doctor doesn't use fixed time slots</p>
+                          <p className="text-[12px] text-[#595959] mt-1">This doctor doesn't use fixed time slots</p>
                         </div>
                       )}
                     </div>
@@ -772,7 +783,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                         </select>
                       </div>
                       <div className="space-y-2.5">
-                        <p className="font-sans text-[15px] text-[#171717]">Chief Complaint <span className="text-[#909090] text-[12px]">(optional)</span></p>
+                        <p className="font-sans text-[15px] text-[#171717]">Chief Complaint <span className="text-[#595959] text-[12px]">(optional)</span></p>
                         <textarea rows={2} placeholder="e.g. Chest pain, shortness of breath..." value={chiefComplaint} onChange={e => setChiefComplaint(e.target.value)} className="w-full px-4 py-3 bg-white drop-shadow-[0px_0px_0.5px_rgba(0,0,0,0.25)] rounded-[8px] text-sm font-medium text-[#171717] outline-none resize-none focus:ring-2 ring-medical-400/30 transition-all" />
                       </div>
                     </div>
@@ -780,13 +791,13 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
 
                   {bookingStep === 4 && selectedChamber && (
                     <div className="space-y-5 animate-fade-in-up">
-                      <p className="font-sans text-[15px] text-[#171717] mb-1">Review And Confirm</p>
+                      <p className="font-sans text-[15px] text-[#171717] mb-1">Review And Confirm</p><p className="text-sm text-ink-700">Your final serial number is assigned when the booking succeeds. A slot is your preferred time, not your serial number.</p>
                       <div className="bg-medical-50 rounded-[16px] p-5 space-y-3.5">
-                        <div className="flex justify-between items-center"><span className="text-[12px] text-[#909090]">Doctor</span><span className="font-semibold text-[#171717] text-[13px]">{doctor.name}</span></div>
-                        <div className="flex justify-between items-center"><span className="text-[12px] text-[#909090]">Hospital</span><span className="font-semibold text-[#171717] text-[13px]">{(selectedChamber as any).hospitalName}</span></div>
-                        <div className="flex justify-between items-center"><span className="text-[12px] text-[#909090]">Date</span><span className="font-semibold text-[#171717] text-[13px]">{selectedDate}</span></div>
-                        <div className="flex justify-between items-center"><span className="text-[12px] text-[#909090]">Patient</span><span className="font-semibold text-[#171717] text-[13px]">{isAddingNew ? newPatientData.name || '—' : session?.name}</span></div>
-                        {selectedTimeSlot && <div className="flex justify-between items-center"><span className="text-[12px] text-[#909090]">Time Slot</span><span className="font-semibold text-medical-500 text-[13px]">{selectedTimeSlot.time} · Serial #{selectedTimeSlot.serial}</span></div>}
+                        <div className="flex justify-between items-center"><span className="text-[12px] text-[#595959]">Doctor</span><span className="font-semibold text-[#171717] text-[13px]">{doctor.name}</span></div>
+                        <div className="flex justify-between items-center"><span className="text-[12px] text-[#595959]">Hospital</span><span className="font-semibold text-[#171717] text-[13px]">{(selectedChamber as any).hospitalName}</span></div>
+                        <div className="flex justify-between items-center"><span className="text-[12px] text-[#595959]">Date</span><span className="font-semibold text-[#171717] text-[13px]">{selectedDate}</span></div>
+                        <div className="flex justify-between items-center"><span className="text-[12px] text-[#595959]">Patient</span><span className="font-semibold text-[#171717] text-[13px]">{isAddingNew ? newPatientData.name || '—' : session?.name}</span></div>
+                        {selectedTimeSlot && <div className="flex justify-between items-center"><span className="text-[12px] text-[#595959]">Time Slot</span><span className="font-semibold text-medical-500 text-[13px]">{selectedTimeSlot.time} · Slot {selectedTimeSlot.serial}</span></div>}
                         <div className="border-t border-medical-200 pt-3.5 flex justify-between items-center"><span className="text-[13px] font-semibold text-[#171717]">Fee payable at the chamber</span><span className="text-xl font-bold text-medical-500">৳ {(selectedChamber as any).feeNormal}</span></div>
                       </div>
 
@@ -810,7 +821,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                   </button>
                   <button
                     onClick={() => bookingStep === 4 ? handleConfirmBooking() : (canAdvanceFromStep(bookingStep) && setBookingStep(s => s + 1))}
-                    disabled={!canAdvanceFromStep(bookingStep) || (bookingStep === 4 && isBooking)}
+                    disabled={!canAdvanceFromStep(bookingStep) || (bookingStep === 4 && (isBooking || !!bookingError?.includes("already have an active booking")))}
                     className="bg-medical-500 hover:bg-medical-600 flex-1 min-w-0 flex items-center justify-center gap-2 rounded-full h-12 text-[15px] text-white font-medium transition-all active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     {bookingStep === 4 && isBooking && <Loader2 size={16} className="animate-spin" />}

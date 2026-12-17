@@ -13,6 +13,6 @@ export const supabase = createClient(supabaseUrl || '', supabaseAnonKey || '', {
     const response=await fetch(input, { ...init, signal: init?.signal || AbortSignal.timeout(15000) });
     const url=String(input instanceof Request ? input.url : input);
     const method=(init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
-    if(response.ok && ['POST','PATCH','DELETE'].includes(method) && /\/rest\/v1\/(?:appointments|queue_sessions|rpc\/(?:book_appointment|cancel_appointment|reschedule_appointment|transition_appointment|set_appointment_payment|save_prescription))(?:[/?]|$)/.test(url)) window.dispatchEvent(new Event('dococlock-data-changed'));
+    if(response.ok && ['POST','PATCH','DELETE'].includes(method) && /\/rest\/v1\/(?:appointments|queue_sessions|rpc\/(?:register_walk_in|book_appointment|cancel_appointment|reschedule_appointment|transition_appointment|set_appointment_payment|save_prescription))(?:[/?]|$)/.test(url)) window.dispatchEvent(new Event('dococlock-data-changed'));
     return response;
   } } });

@@ -45,7 +45,7 @@ const PROCESS_CARDS = [
    },
    {
       title: 'Get an Appointment',
-      desc: 'Browse top-rated specialists and book your visit instantly.',
+      desc: 'Browse listed specialists and choose an available appointment.',
       gradient: 'bg-[linear-gradient(139.43deg,#feffff_8.69%,#e3e3e3_88.61%)]',
       gap: 'gap-6', // auto-layout gap 24
       titleWidth: 'max-w-[180px]',
@@ -217,13 +217,13 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, onSelectDoctor, userRole
                   <div className="grid grid-cols-2 divide-x divide-ink-100 rounded-2xl border border-ink-100 bg-white p-6 shadow-sm">
                      <div className="pr-6">
                         <p className="text-[13px] font-semibold uppercase tracking-[0.12em] text-ink-400">Estimated wait</p>
-                        <p className="mt-1 font-display text-[34px] font-extrabold text-ink-900">~18</p>
+                        <p className="mt-1 font-display text-[34px] font-extrabold text-ink-900">~45</p>
                         <p className="text-[15px] text-ink-500">minutes</p>
                      </div>
                      <div className="pl-6">
                         <p className="text-[13px] font-semibold uppercase tracking-[0.12em] text-ink-400">People ahead</p>
                         <p className="mt-1 font-display text-[34px] font-extrabold text-ink-900">3</p>
-                        <p className="text-[15px] text-ink-500">patients</p>
+                        <p className="text-[15px] text-ink-500">patients · 15 min each</p>
                      </div>
                   </div>
                </div>
@@ -597,7 +597,7 @@ const WhyDococlock: React.FC<{ onFindDoctor: () => void }> = ({ onFindDoctor }) 
                <div className="animate-float-2 motion-reduce:animate-none flex items-center gap-4 rounded-2xl border border-ink-100 bg-white p-4 shadow-xl shadow-ink-900/10">
                   <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-primary-50 text-primary-600"><Clock size={22} /></span>
                   <div className="min-w-0 flex-1">
-                     <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-ink-400">Your serial</p>
+                     <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-ink-400">Example serial</p>
                      <p className="font-display text-[26px] font-extrabold leading-none text-ink-900">24</p>
                   </div>
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-500 px-3 py-1.5 text-[12px] font-semibold text-white"><span className="size-1.5 animate-pulse rounded-full bg-white" />Live</span>

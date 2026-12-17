@@ -1,4 +1,4 @@
-import {queueOrder} from '../../utils/appointments';
+import {queueOrder,appointmentsForSession} from '../../utils/appointments';
 import {supabase} from '../../supabase';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Appointment, AppointmentStatus } from '../../types';
@@ -110,15 +110,17 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
 
    // Unified state sync for persistent status from Supabase
    useEffect(() => {
-      const loadQueueData = async () => {
+      let active=true;
+      const loadQueueData = async (initial=false) => {
          if (!doctor || !activeHospitalId) return;
-         setIsLoadingQueue(true);
+         if(initial)setIsLoadingQueue(true);
          try {
             const [apps, session] = await Promise.all([
                fetchAppointments({ doctorId: doctor.id, hospitalId: activeHospitalId, date: today }),
                fetchQueueSession(doctor.id, activeHospitalId, today)
             ]);
 
+            if(!active)return;
             setAllAppointments(apps);
             setDoctorStatus(session.isDoctorArrived ? 'arrived' : 'not-arrived');
             setQueueSessionStatus(session.sessionStatus);
@@ -145,7 +147,10 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
             setIsLoadingQueue(false);
          }
       };
-      loadQueueData();
+      void loadQueueData(true);
+      const refresh=()=>void loadQueueData();
+      const timer=setInterval(refresh,15000);window.addEventListener('focus',refresh);window.addEventListener('dococlock-data-changed',refresh);
+      return ()=>{active=false;clearInterval(timer);window.removeEventListener('focus',refresh);window.removeEventListener('dococlock-data-changed',refresh);};
    }, [currentDoctorId, activeHospitalId, today, refreshCount]);
 
 
@@ -155,11 +160,7 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
    const filteredAppointments = useMemo(() => {
       if (!currentDoctorId || !activeHospitalId) return [];
 
-      const filtered = allAppointments.filter(a =>
-         String(a.doctorId) === String(currentDoctorId) &&
-         String(a.hospitalId) === String(activeHospitalId) &&
-         a.date === today
-      );
+      const filtered = appointmentsForSession(allAppointments,currentDoctorId,activeHospitalId,today);
 
       // Part 9: Safe debug guard
       if (filtered.length === 0 && activeHospitalId) {
@@ -359,9 +360,9 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
    // Completed / Remaining (waiting + consulting) / Cancelled / No Show (= late).
    const queueCounts = useMemo(() => ({
       completed: filteredAppointments.filter(a => a.status === 'completed').length,
-      remaining: filteredAppointments.filter(a => a.status === 'waiting' || a.status === 'consulting').length,
+      remaining: filteredAppointments.filter(a => ['waiting','consulting','late'].includes(a.status)).length,
       cancelled: filteredAppointments.filter(a => a.status === 'cancelled').length,
-      noShow: filteredAppointments.filter(a => a.status === 'late').length,
+      noShow: filteredAppointments.filter(a => a.status === 'no_show').length,
    }), [filteredAppointments]);
 
    // Figma "Session ... (approx.)": average length of today's finished consultations (null until one has both timestamps).

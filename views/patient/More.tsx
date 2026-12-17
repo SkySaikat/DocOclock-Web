@@ -34,7 +34,7 @@ export const More: React.FC<{onNavigate:(path:string)=>void;onLogout:()=>void}>=
   };
   const showPayments=async()=>{
     setPanel('payments');setLoadingPayments(true);setError('');
-    try{setAppointments(await fetchAppointments({patientId:profile?.id}));}catch{setError('Payment history could not be loaded. Try opening it again.');}finally{setLoadingPayments(false);}
+    try{setAppointments((await fetchAppointments({patientId:profile?.id})).sort((a,b)=>b.date.localeCompare(a.date)||b.serialNumber-a.serialNumber));}catch{setError('Payment history could not be loaded. Try opening it again.');}finally{setLoadingPayments(false);}
   };
   const row='w-full min-h-12 p-4 text-left border-b border-ink-100 hover:bg-primary-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500';
   return <div className="max-w-3xl mx-auto space-y-6 pb-10">

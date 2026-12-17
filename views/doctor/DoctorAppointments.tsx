@@ -53,7 +53,8 @@ export const DoctorAppointments: React.FC<{ onNavigate?: (path: string) => void 
    const [view, setView] = useState<'grid' | 'list'>('grid');
    const [page, setPage] = useState(1);
    const [perPage, setPerPage] = useState(12);
-   const [timeFilter, setTimeFilter] = useState<TimeKey>('all');
+   const [timeFilter, setTimeFilter] = useState<TimeKey>('today');
+   const [detail,setDetail]=useState<Appointment|null>(null);
    const [statusFilter, setStatusFilter] = useState<StatusKey>('all');
    const statusMenu = useMenu();
 
@@ -78,7 +79,7 @@ export const DoctorAppointments: React.FC<{ onNavigate?: (path: string) => void 
    const pageItems = filtered.slice((safePage - 1) * perPage, safePage * perPage);
    const today = getLocalISODate();
    // Today's rows open the live queue (where they can be managed); other days have no detail screen yet.
-   const openAppt = (a: Appointment) => (a.date === today && onNavigate ? () => onNavigate('/doctor/serial-manager') : undefined);
+   const openAppt = (a: Appointment) => () => setDetail(a);
 
    return (
       <div className="flex animate-fade-in flex-col gap-6 font-display">
@@ -107,6 +108,7 @@ export const DoctorAppointments: React.FC<{ onNavigate?: (path: string) => void 
             </div>
          </div>
 
+         {detail && <section aria-label="Appointment details" className="bg-white rounded-2xl p-6 space-y-3"><h2 className="text-xl">Appointment details</h2><p>{detail.patientName} · Serial #{detail.serialNumber}</p><p>Appointment date: {detail.date} · {detail.time}</p><p>{detail.hospitalName} · {detail.cancelledBy==='rescheduled'?'Rescheduled to another booking':STATUS_LABEL[detail.status]}</p><p>Fee: ৳{detail.fee} · {detail.paymentStatus==='paid'?'Recorded paid':'Pay at chamber'}</p>{detail.date===today && <button className="underline mr-4" onClick={()=>onNavigate?.('/doctor/serial-manager')}>Open today’s queue</button>}<button className="underline" onClick={()=>setDetail(null)}>Close details</button></section>}
          {/* Row 1: white r16 panel */}
          <div className="flex flex-col gap-4 rounded-2xl bg-white p-2">
             <div className="flex items-center justify-between gap-3">

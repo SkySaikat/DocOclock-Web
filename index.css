@@ -373,3 +373,8 @@
 
 /* Keep reading content fully legible while it enters. */
 .animate-fade-in, .animate-fade-in-up, .dc-rise { animation: none; }
+
+/* Readable UI labels and buttons on light surfaces. Decorative opacity is unchanged. */
+.text-content-tertiary, .text-ink-500, .text-slate-400 { color: #58615c; }
+button.bg-primary-500.text-white, button.bg-medical-500.text-white { background-color: #087448; }
+button.bg-primary-400.text-white, button.bg-medical-400.text-white { background-color: #087448; }

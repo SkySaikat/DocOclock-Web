@@ -1,3 +1,4 @@
+import {groupMedicineAlerts} from '../../utils/medicineGroups';
 import React, { useState, useMemo, useEffect } from 'react';
 import { CheckCircle2, Pill, X } from 'lucide-react';
 import { DashboardButton, MaskIcon } from '../../components/dashboard';
@@ -32,7 +33,7 @@ export const MedicineTracker: React.FC = () => {
                return;
             }
             const allDoctors = await fetchDoctors();
-            const results = alerts.map(a => {
+            const results = groupMedicineAlerts(alerts).map(a => {
                const doc = allDoctors.find(d => String(d.id) === String(a.doctorId));
                return {
                   ...a,
@@ -50,7 +51,8 @@ export const MedicineTracker: React.FC = () => {
    }, [currentPatientId, refresh]);
 
    const toggleAlert = (id: string) => {
-      toggleMedicineAlert(id);
+      const alert=enrichedAlerts.find(a=>a.id===id);
+      for(const sourceId of alert?.sourceIds || [id])toggleMedicineAlert(sourceId,!alert?.completed);
       setRefresh(prev => prev + 1);
    };
 
@@ -128,6 +130,7 @@ export const MedicineTracker: React.FC = () => {
                            <div className="flex flex-col gap-[10px]">
                               <div className="flex items-center justify-between gap-3">
                                  <p className="truncate text-ds-title-24 text-content-primary">{nextDose.medicineName}</p>
+                                 {nextDose.sourceIds?.length>1 && <p className="text-sm">Same instructions in {nextDose.sourceIds.length} prescriptions; shown once.</p>}
                                  <SlotIcons dosage={nextDose.dosage} active={currentTimeInfo.index} />
                               </div>
                               <p className="text-ds-paragraph text-content-secondary">
@@ -197,7 +200,7 @@ export const MedicineTracker: React.FC = () => {
                                  {/* Medicine Track card */}
                                  <div className={`mb-2 flex min-w-0 flex-1 items-center justify-between gap-3 rounded-2xl p-4 ${isCurrent ? 'bg-primary-500 text-white' : med.completed ? 'bg-surface opacity-50' : 'bg-white shadow-ds-track'}`}>
                                     <div className="flex min-w-0 flex-col gap-2">
-                                       <p className={`truncate text-ds-title-20 ${isCurrent ? 'text-white' : 'text-content-primary'}`}>{med.medicineName}</p>
+                                       <p className={`truncate text-ds-title-20 ${isCurrent ? 'text-white' : 'text-content-primary'}`}>{med.medicineName}</p>{med.sourceIds?.length>1 && <p className="text-sm">Same instructions in {med.sourceIds.length} prescriptions; shown once.</p>}
                                        <p className={`truncate text-ds-body ${isCurrent ? 'text-white' : 'text-content-secondary'}`}>
                                           {pills} pill{pills === 1 ? '' : 's'} · {med.durationDays} days left · {med.doctorName}
                                        </p>
