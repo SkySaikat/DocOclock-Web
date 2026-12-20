@@ -48,6 +48,7 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
 
    const [activeHospitalsToday, setActiveHospitalsToday] = useState<any[]>([]);
    const [isLoadingChambers, setIsLoadingChambers] = useState(true);
+   const [loadError,setLoadError]=useState(false);
 
    useEffect(() => {
       const loadChambers = async () => {
@@ -61,7 +62,7 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
             );
             setActiveHospitalsToday(matches);
          } catch (error) {
-            console.error('Error loading chambers for manager:', error);
+            setLoadError(true);
          } finally {
             setIsLoadingChambers(false);
          }
@@ -113,7 +114,7 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
       let active=true;
       const loadQueueData = async (initial=false) => {
          if (!doctor || !activeHospitalId) return;
-         if(initial)setIsLoadingQueue(true);
+         if(initial && allAppointments.length===0)setIsLoadingQueue(true);
          try {
             const [apps, session] = await Promise.all([
                fetchAppointments({ doctorId: doctor.id, hospitalId: activeHospitalId, date: today }),
@@ -142,12 +143,12 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
               })));
             }
          } catch (error) {
-            console.error('Error loading queue data from Supabase:', error);
+            if(active)setLoadError(true);
          } finally {
             setIsLoadingQueue(false);
          }
       };
-      void loadQueueData(true);
+      void loadQueueData(refreshCount===0);
       const refresh=()=>void loadQueueData();
       const timer=setInterval(refresh,15000);window.addEventListener('focus',refresh);window.addEventListener('dococlock-data-changed',refresh);
       return ()=>{active=false;clearInterval(timer);window.removeEventListener('focus',refresh);window.removeEventListener('dococlock-data-changed',refresh);};
@@ -544,14 +545,17 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
          id: currentApp.patientId,
          name: currentApp.patientName,
          phone: currentApp.patientPhone,
-         gender: 'Male',
+         gender: currentApp.patientGender || '',
+         age: currentApp.patientAge,
          appointmentId: currentApp.id,
          hospitalId: currentApp.hospitalId
       });
       onNavigate('/doctor/prescription');
    };
 
-   if (!doctor || isLoadingQueue) {
+   if(loadError)return <p role="alert">Queue could not be loaded. Please reload to retry.</p>;
+   if(!isLoadingChambers && activeHospitalsToday.length===0)return <p>No chamber session is scheduled today. <button className="underline" onClick={()=>onNavigate('/doctor/practice-settings')}>View chamber settings</button></p>;
+   if (!doctor || isLoadingChambers || isLoadingQueue) {
       return (
          <div className="flex items-center justify-center min-h-[400px]">
             <div className="animate-pulse text-content-tertiary font-bold uppercase tracking-widest text-xs">
@@ -608,7 +612,7 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
                         isArrived={isArrived}
                         hint={isArrived ? 'Call the next patient when you are ready.' : 'Mark yourself as Arrived from Update Queue Status to start today’s session.'}
                         ctaLabel={!activeChamber ? 'No Active Chamber' : 'Consult Next'}
-                        ctaDisabled={!activeChamber}
+                        ctaDisabled={!activeChamber || !isArrived || !filteredAppointments.some(a=>['waiting','late'].includes(a.status) && !a.isReserved)}
                         onConsultNext={handleNextPatient}
                      />
                      <AvailabilityCard

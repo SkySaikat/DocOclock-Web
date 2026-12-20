@@ -38,6 +38,7 @@ export const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
    // 3. Join logic for display names
    const [enrichedPrescriptions, setEnrichedPrescriptions] = useState<any[]>([]);
    const [isLoading, setIsLoading] = useState(true);
+   const [loadError,setLoadError]=useState(false);
 
    useEffect(() => {
       const enrich = async () => {
@@ -80,7 +81,7 @@ export const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
 
             setEnrichedPrescriptions(results.sort((a: any, b: any) => b.createdAt - a.createdAt));
          } catch (error) {
-            console.error('Error enriching prescriptions:', error);
+            setLoadError(true);
          } finally {
             setIsLoading(false);
          }
@@ -291,7 +292,7 @@ export const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
                      </div>
                   )}
                />
-               <div className="flex shrink-0 items-center gap-1 rounded-[64px] bg-ink-50 max-md:hidden" role="group" aria-label="View">
+               <div className="flex shrink-0 items-center gap-1 rounded-[64px] bg-ink-50 max-xl:hidden" role="group" aria-label="View">
                   <ViewToggleButton icon="grid" label="Folders" active={view === 'grid'} onClick={() => setView('grid')} />
                   <ViewToggleButton icon="list" label="List view" active={view === 'list'} onClick={() => setView('list')} />
                </div>
@@ -304,7 +305,7 @@ export const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
                </div>
             )}
 
-            {isLoading ? (
+            {loadError ? <p role="alert" className="p-6">Prescriptions could not be loaded. Please reload to retry.</p> : isLoading ? (
                <div className="flex flex-col items-center justify-center gap-4 py-32">
                   <div className="size-10 animate-spin rounded-full border-4 border-primary-100 border-t-primary-500" />
                   <p className="animate-pulse text-ds-body text-content-tertiary">Retrieving medical records</p>
@@ -341,7 +342,7 @@ export const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
             ) : (
                <>
                   {/* Phones: compact cards instead of the 5-column table */}
-                  <ul className="flex flex-col gap-3 p-2 md:hidden">
+                  <ul className="flex flex-col gap-3 p-2 xl:hidden">
                      {pageRx.map((rx: any) => (
                         <li key={rx.id} className="flex flex-col gap-3 rounded-ds-lg bg-white p-4 shadow-ds-rise outline outline-1 -outline-offset-1 outline-ink-100">
                            <div className="flex items-start justify-between gap-3">
@@ -361,13 +362,13 @@ export const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
                         </li>
                      ))}
                   </ul>
-                  <div className="hidden md:block">
+                  <div className="hidden xl:block">
                      <table className="w-full border-separate border-spacing-0 text-left">
                         <TableHead columns={['Doctor', 'Date', 'Time', 'Status', 'Action']} />
                         <tbody className="text-[14px] text-[#5e5e5e]">
                            {pageRx.map((rx: any, i: number) => (
                               <tr key={rx.id}>
-                                 <TableCell first={i === 0}><PersonCell name={rx.doctorName} /></TableCell>
+                                 <TableCell first={i === 0}><button className="text-left underline min-h-11" onClick={()=>setSelectedRx(rx)} aria-label={`View prescription from ${rx.doctorName}`}><PersonCell name={rx.doctorName} /></button></TableCell>
                                  <TableCell first={i === 0}>{formatLongDate(rx.displayDate)}</TableCell>
                                  <TableCell first={i === 0}>{formatTime(rx.createdAt)}</TableCell>
                                  <TableCell first={i === 0}><RxStatus /></TableCell>

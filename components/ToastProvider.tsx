@@ -77,7 +77,7 @@ const ToastItem: React.FC<{ toast: Toast; onDismiss: (id: string) => void }> = (
         type="button"
         onClick={e => { e.stopPropagation(); dismissNow(); }}
         aria-label="Dismiss notification"
-        className="shrink-0 max-w-0 opacity-0 overflow-hidden grid place-items-center text-content-disabled hover:text-content-secondary transition-[max-width,opacity,margin] duration-ds-fast ease-ds-out motion-reduce:transition-none group-hover:max-w-6 group-hover:opacity-100 group-hover:ml-1 focus-visible:max-w-6 focus-visible:opacity-100 focus-visible:ml-1"
+        className="shrink-0 size-8 overflow-hidden grid place-items-center text-content-secondary hover:text-content-secondary transition-[max-width,opacity,margin] duration-ds-fast ease-ds-out motion-reduce:transition-none group-hover:max-w-6 group-hover:opacity-100 group-hover:ml-1 focus-visible:max-w-6 focus-visible:opacity-100 focus-visible:ml-1"
       >
         <X size={14} />
       </button>
@@ -102,7 +102,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     <ToastContext.Provider value={{ showToast }}>
       {children}
       {/* Toast container — Figma Toaster overlay: TOP_CENTER, the pill sits 90px below the top edge; safe on mobile. */}
-      <div className="fixed inset-x-0 top-[calc(90px+env(safe-area-inset-top))] z-[9999] px-4 flex flex-col items-center gap-2 pointer-events-none">
+      <div className="fixed inset-x-0 bottom-[calc(96px+env(safe-area-inset-bottom))] z-[9999] px-4 flex flex-col items-center gap-2 pointer-events-none">
         {toasts.map(toast => (
           <ToastItem key={toast.id} toast={toast} onDismiss={dismissToast} />
         ))}

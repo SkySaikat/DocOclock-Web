@@ -150,8 +150,8 @@ const walkin=(await walk()).rows[0].a;
 assert.equal(walkin.appointment_date,today);assert.equal(walkin.status,'waiting');assert.equal(walkin.payment_status,'unpaid');
 assert.match(walkin.id,/^[0-9a-f-]{36}$/);assert.equal((await walk()).rows[0].a.id,walkin.id);
 await db.query("select public.transition_appointment($1,'consulting')",[walkin.id]);
-await db.query('select public.save_prescription($1)',[{id:'QA-WALKIN-RX',appointmentId:walkin.id,diagnosis:'QA fixture only',medicines:[{name:'QA fixture',dosage:'1+0+0',durationDays:1,beforeAfterMeal:'after',startDate:today}]}]);
-await db.query("select public.transition_appointment($1,'completed')",[walkin.id]);
+await db.query('select public.save_prescription($1)',[{id:'QA-WALKIN-RX',appointmentId:walkin.id,completeAppointment:true,diagnosis:'QA fixture only',medicines:[{name:'QA fixture',dosage:'1+0+0',durationDays:1,beforeAfterMeal:'after',startDate:today}]}]);
+assert.equal((await db.query('select status from public.appointments where id=$1',[walkin.id])).rows[0].status,'completed','prescription and completion must commit together');
 assert.equal((await db.query('select status from public.appointments where id=$1',[walkin.id])).rows[0].status,'completed');
 await asRole('authenticated',other);
 const movedWithSlot=(await db.query('select public.reschedule_appointment($1,$2,$3,2) as a',[moved.id,date,'40000000-0000-0000-0000-000000000004'])).rows[0].a;
@@ -159,5 +159,40 @@ assert.equal(movedWithSlot.booking_slot_number,2);
 assert.equal((await db.query('select cancelled_by from public.appointments where id=$1',[moved.id])).rows[0].cancelled_by,'rescheduled');
 console.log('PASS: elapsed-slot rejection, staff-only validated/idempotent walk-in → consultation → prescription → completion, reschedule slot and history labels.');
 await db.exec('reset role');
+
+// Expiry is persisted, scoped on reads, idempotent, and does not end in-progress care.
+await db.exec('reset role');
+await asRole('authenticated',patient);
+await assert.rejects(db.query('select private.expire_appointments()'),/permission denied/);
+await asRole('anon');
+await assert.rejects(db.query('select public.refresh_appointment_expiry()'),/permission denied/);
+await db.exec('reset role');
+await db.query("update public.schedules set start_time='00:00',end_time='00:01' where chamber_id=$1",[chamber]);
+await asRole('authenticated',doctor);
+await assert.rejects(db.query("select public.register_walk_in($1,gen_random_uuid(),'QA After Hours','01300000000')",[chamber]),/only during scheduled chamber hours/);
+// Successful retry returns the prior receipt even after the session closes.
+assert.equal((await walk()).rows[0].a.id,walkin.id);
+await db.exec('reset role');
+const expiryRow=(await db.query("select id,expires_at from public.appointments where id=$1",[movedWithSlot.id])).rows[0];
+await db.query("select private.expire_appointments($1::timestamptz-interval '1 second')",[expiryRow.expires_at]);
+assert.equal((await db.query('select status from public.appointments where id=$1',[movedWithSlot.id])).rows[0].status,'waiting');
+await db.query('select private.expire_appointments($1)',[expiryRow.expires_at]);
+assert.equal((await db.query('select status from public.appointments where id=$1',[movedWithSlot.id])).rows[0].status,'expired');
+await db.query('select private.expire_appointments($1)',[expiryRow.expires_at]);
+assert.equal((await db.query("select count(*)::int n from public.notifications where metadata->>'appointment_id'=$1 and type='appointment_expired'",[movedWithSlot.id])).rows[0].n,2,'one event per recipient, not every sweep');
+assert.equal((await db.query('select status from public.appointments where id=$1',[walkin.id])).rows[0].status,'completed');
+console.log('PASS: prescription-and-completion transaction, after-hours guard and retry, session-end expiry boundary, scoped privileges, and idempotent notifications.');
+
+
+await asRole('authenticated',doctor);
+await assert.rejects(db.query("update public.profiles set is_demo=false where id=$1",[doctor]),/permission denied/);
+await db.exec('reset role');
+await db.query('update public.profiles set is_demo=true where id=$1',[doctor]);
+await asRole('anon');
+assert.equal((await db.query('select count(*)::int n from public.public_doctors')).rows[0].n,0,'sample listings must not be public');
+await asRole('authenticated',patient);
+await assert.rejects(book('50000000-0000-0000-0000-000000000001','QA Demo Guard'),/Doctor unavailable/);
+await db.exec('reset role');
+console.log('PASS: sample listing exclusion, direct booking rejection, and no self-publishing privilege.');
 await db.close();
 console.log('PASS: anonymous isolation, private profiles, role escalation denial, cross-patient isolation, queue redaction, idempotency, duplicates, serial allocation, cancellation notifications, consultation transitions prescription atomicity/isolation, paid-status authorization, reschedule rollback, and rate-limit boundaries/privileges.');

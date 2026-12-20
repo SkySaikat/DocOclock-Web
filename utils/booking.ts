@@ -12,3 +12,10 @@ export function chamberSlots(chamber:PracticeChamber,date:string,now=Date.now())
  const count=Math.max(0,Math.min(chamber.dailyBookingLimit,schedule.dailyLimit,Math.floor((end-start)/duration)));
  return Array.from({length:count},(_,i)=>{const m=start+i*duration;const time=`${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;return {serial:i+1,time,elapsed:slotHasPassed(date,time,now)};});
 }
+
+export function walkInHours(chamber:PracticeChamber|undefined,date:string,now=Date.now()) {
+ const schedule=chamber?.schedule.find(s=>Number(s.day)===getWeekdayNumber(date));
+ if(!schedule)return {open:false,message:'No chamber session is scheduled today.'};
+ const open=slotHasPassed(date,schedule.startTime,now) && !slotHasPassed(date,schedule.endTime,now);
+ return {open,message:`Walk-ins are accepted during chamber hours: ${schedule.startTime}–${schedule.endTime} (Bangladesh time).`};
+}

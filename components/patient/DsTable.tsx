@@ -87,7 +87,7 @@ export const initials = (name: string) =>
 export const PersonCell: React.FC<{ name: string }> = ({ name }) => (
   <span className="flex items-center gap-3">
     <span aria-hidden="true" className="grid size-[17px] shrink-0 place-items-center rounded-full bg-primary-100 text-[7px] text-primary-600">{initials(name)}</span>
-    <span className="truncate">{name}</span>
+    <span className="break-words">{name}</span>
   </span>
 );
 

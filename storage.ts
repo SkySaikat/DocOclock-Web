@@ -1,5 +1,5 @@
 import { scheduleDay } from './utils/date';
-import { effectiveStatus, doctorDisplayName } from './utils/appointments';
+import { effectiveStatus, doctorDisplayName, clinicDate } from './utils/appointments';
 
 import { Patient, Doctor, Appointment, Prescription, MedicineAlert, UserRole, AppointmentStatus } from './types';
 import { downloadPrescriptionPDF as generatePDF, PrescriptionData } from './pdf/prescriptions';
@@ -311,9 +311,9 @@ export const fetchMedicineAlerts = async (patientId: string): Promise<MedicineAl
             medicineName: med.name,
             beforeAfterMeal: med.beforeAfterMeal,
             dosage: med.dosage,
-            startDate: med.startDate,
+            startDate: med.startDate || rx.date,
             durationDays: med.durationDays,
-            completed: !!takenMap[alertId]
+            completed: !!takenMap[`${alertId}:${clinicDate()}`]
           });
         });
       });
@@ -332,14 +332,14 @@ export const fetchMedicineAlerts = async (patientId: string): Promise<MedicineAl
         dosage: med.dosage,
         startDate: med.created_at,
         durationDays: med.duration_days,
-        completed: !!takenMap[alertId]
+        completed: !!takenMap[`${alertId}:${clinicDate()}`]
       });
     });
 
     return alerts;
   } catch (err) {
     console.error('[CRITICAL] fetchMedicineAlerts: Sync failed.', err);
-    return [];
+    throw new Error('Medicine reminders could not be loaded');
   }
 };
 
@@ -370,7 +370,7 @@ export const getMedicineAlerts = (): MedicineAlert[] => {
 export const toggleMedicineAlert = (alertId: string, completed?: boolean) => {
   if (!isBrowser) return;
   const takenMap = getMedicineTakenMap();
-  takenMap[alertId] = completed ?? !takenMap[alertId];
+  takenMap[`${alertId}:${clinicDate()}`] = completed ?? !takenMap[`${alertId}:${clinicDate()}`];
   saveMedicineTakenMap(takenMap);
 };
 
@@ -683,7 +683,7 @@ async function loadDoctorDirectory(): Promise<Doctor[]> {
     return (doctorsData || []).map((d: any) => ({
       ...d,
       id: d.id,
-      name: d.full_name,
+      name: doctorDisplayName(d.full_name || ''),
       imageUrl: d.image_url,
       image: d.image_url,
       experienceYears: Number(d.experience_years) || 0,
@@ -721,6 +721,7 @@ export function mapAppointment(row: any): Appointment {
       id: row.id,
       patientId: row.patient_id,
       patientName: row.patient_name,
+      familyMemberName: row.family_member_name,
       patientPhone: row.patient_phone,
       doctorId: row.doctor_id,
       doctorName: row.doctor_name,
@@ -731,9 +732,9 @@ export function mapAppointment(row: any): Appointment {
       fee: row.fee,
       date: row.appointment_date,
       time: row.appointment_time,
-      status: effectiveStatus(row.status, row.appointment_date),
+      status: effectiveStatus(row.status, row.appointment_date, clinicDate(), row.expires_at),
       paymentStatus: row.payment_status || 'unpaid',
-      serialNumber: row.serial_number,
+      serialNumber: row.booking_slot_number ?? row.serial_number,
       bookingSlotNumber: row.booking_slot_number,
       isReserved: row.is_reserved,
       isVisibleToPatient: row.is_visible_to_patient,
@@ -751,9 +752,20 @@ export function mapAppointment(row: any): Appointment {
   };
 }
 
+let expiryRefresh: Promise<void> | null = null;
+let lastExpiryRefresh = 0;
+async function refreshAppointmentExpiry() {
+  if (Date.now() - lastExpiryRefresh < 15000) return;
+  if (!expiryRefresh) expiryRefresh = (async () => {
+    const {error} = await supabase.rpc('refresh_appointment_expiry');
+    if (error) throw error;
+    lastExpiryRefresh = Date.now();
+  })().finally(() => { expiryRefresh = null; });
+  await expiryRefresh;
+}
 export async function fetchAppointments(filters?: { id?: string; doctorId?: string; hospitalId?: string; date?: string; patientId?: string }): Promise<Appointment[]> {
   try {
-    console.log('[DEBUG] fetchAppointments: Fetching with supabase-js client...', filters);
+    await refreshAppointmentExpiry();
     let query = supabase.from('appointments').select('*');
 
     if (filters?.id) query = query.eq('id', filters.id);
@@ -781,6 +793,7 @@ export async function fetchAppointments(filters?: { id?: string; doctorId?: stri
 /** Lightweight count-only query (no row fetch) for a doctor's appointments in a date range — used for "this month" style stat cards. */
 export async function fetchAppointmentCountInRange(doctorId: string, hospitalId: string | null, startDate: string, endDate: string): Promise<number> {
   try {
+    await refreshAppointmentExpiry();
     let query = supabase.from('appointments').select('*', { count: 'exact', head: true }).eq('doctor_id', doctorId).gte('appointment_date', startDate).lte('appointment_date', endDate).not('status','in','(cancelled,expired,no_show)');
     if (hospitalId) query = query.eq('hospital_id', hospitalId);
     const { count, error } = await query;
@@ -788,7 +801,7 @@ export async function fetchAppointmentCountInRange(doctorId: string, hospitalId:
     return count || 0;
   } catch (err) {
     console.error('[CRITICAL] fetchAppointmentCountInRange: Fetch failed.', err);
-    return 0;
+    throw new Error('Appointment counts could not be loaded');
   }
 }
 
@@ -806,11 +819,7 @@ export async function upsertAppointment(app: Appointment): Promise<void> {
 
   if (fetchError) throw fetchError;
 
-  // Enforce serial immutability if appointment already exists
-  if (current && current.serial_number !== app.serialNumber) {
-    console.warn(`[SECURITY] Serial number immutability violation for ${app.id}. Reverting to ${current.serial_number}.`);
-    app.serialNumber = current.serial_number;
-  }
+  // Public queue number is the reusable slot; retain the immutable database audit serial.
 
   // Validate status transition
   const v = (s: string | null) => s as AppointmentStatus || 'waiting';
@@ -852,7 +861,7 @@ export async function upsertAppointment(app: Appointment): Promise<void> {
     appointment_date: app.date,
     appointment_time: app.time,
     status: app.status,
-    serial_number: app.serialNumber, // Immutable after block above
+    serial_number: current?.serial_number ?? app.serialNumber, // Preserve audit identity
     is_reserved: app.isReserved,
     is_visible_to_patient: app.isVisibleToPatient,
     category: app.category,
@@ -960,7 +969,7 @@ export async function fetchPrescriptions(patientId?: string, doctorId?: string):
     }));
   } catch (err) {
     console.error('[CRITICAL] fetchPrescriptions: Fetch failed.', err);
-    return [];
+    throw new Error('Prescriptions could not be loaded');
   }
 }
 

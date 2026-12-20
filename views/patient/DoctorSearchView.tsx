@@ -123,7 +123,7 @@ export const DoctorSearchView: React.FC<DoctorSearchViewProps> = ({
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex flex-wrap items-center gap-2">
                     <button type="button" onClick={resetAll} className="flex h-12 items-center gap-2 rounded-full border border-content-secondary/60 px-4 text-ds-paragraph text-content-secondary transition-colors duration-ds-fast ease-ds-out hover:border-primary-500 hover:text-primary-600" title="Reset filters and sort">
-                        <SlidersHorizontal size={16} /> Filter &amp; Sort
+                        <SlidersHorizontal size={16} /> Reset filters
                     </button>
                     <span aria-hidden="true" className="mx-1 h-8 w-px bg-ink-200" />
                     <div ref={typeMenu.ref} className="relative">

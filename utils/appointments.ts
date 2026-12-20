@@ -5,14 +5,15 @@ export const isActiveStatus = (status: string) => ACTIVE_STATUSES.some(s => s ==
 export function clinicDate(now = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
-export function effectiveStatus(status: string, date: string, today = clinicDate()): Appointment['status'] {
-  return (date < today && isActiveStatus(status) ? 'expired' : status) as Appointment['status'];
+export function effectiveStatus(status: string, date: string, today = clinicDate(), expiresAt?: string | null, now = Date.now()): Appointment['status'] {
+  return (['waiting','late'].includes(status) && (date < today || (!!expiresAt && Date.parse(expiresAt)<=now)) ? 'expired' : status) as Appointment['status'];
 }
 export function isLiveAppointment(a: Pick<Appointment, 'status' | 'date' | 'isVisibleToPatient'>, today = clinicDate()) {
   return a.date === today && isActiveStatus(a.status) && a.isVisibleToPatient !== false;
 }
 export function doctorDisplayName(name: string) {
-  return `Dr. ${name.replace(/^(?:dr\.?\s*)+/i, '').trim()}`;
+  const plain=name.replace(/^(?:dr\.?\s*)+/i, '').trim();
+  return `Dr. ${plain===plain.toLowerCase()?plain.replace(/\b[a-z]/g,c=>c.toUpperCase()):plain}`;
 }
 export function consultationMinutes(value: unknown): number {
   const n = Number(value);

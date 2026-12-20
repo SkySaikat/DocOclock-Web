@@ -26,23 +26,6 @@ Use the contact form for questions about the DocOclock platform. Contact your ch
 
 Browse available hospitals and doctor chambers. Confirm the address, appointment date, visiting hours and consultation fee with the clinic before travelling.
 
-## [Dr. Sarah Rahman](https://dococlock.netlify.app/doctor/efcafe7e-aa11-4822-a123-4b1aec2ad2ff)
-
-Cardiology. Qualifications: MBBS, FCPS (Cardiology). BMDC: BMDC-2001-SR. Experience: 15 years. Specialist in Interventional Cardiology with over 15 years of experience. View the chamber schedule to book an appointment. Fees are payable at the chamber.
-
-## [Dr. Ariful Islam](https://dococlock.netlify.app/doctor/bc2d3e4f-5678-90ab-cdef-123456789012)
-
-Neurology. Qualifications: MBBS, MD (Neurology). BMDC: BMDC-2004-AI. Experience: 10 years. Expert in treating complex neurological disorders including stroke and epilepsy. View the chamber schedule to book an appointment. Fees are payable at the chamber.
-
-## [Dr. Nusrat Jahan](https://dococlock.netlify.app/doctor/de3f4a5b-6789-01bc-def0-234567890123)
-
-Pediatrics. Qualifications: MBBS, DCH. BMDC: BMDC-2006-NJ. Experience: 8 years. Dedicated to comprehensive healthcare for children from newborn to adolescent. View the chamber schedule to book an appointment. Fees are payable at the chamber.
-
-## [Dr. saikat chowdhury](https://dococlock.netlify.app/doctor/8b7cc809-3686-47dc-bc83-869915720834)
-
-General Medicine. Qualifications: MD, MBBS. BMDC: S1234. Experience: 1 years. Passionate healthcare provider.
- View the chamber schedule to book an appointment. Fees are payable at the chamber.
-
 ## Booking and privacy
 
 - Sign-in is required to book, track a personal serial, or access prescriptions.

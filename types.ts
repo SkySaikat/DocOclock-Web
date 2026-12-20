@@ -124,6 +124,7 @@ export interface DoctorPatientLog {
  * Confirmed appointment details.
  */
 export interface Appointment {
+  familyMemberName?: string;
   id: string;
   patientId: string;
   patientName: string;
@@ -204,6 +205,7 @@ export interface PrescriptionMedicine {
  * Finalized digital prescription.
  */
 export interface Prescription {
+  completeAppointment?: boolean;
   id: string;
   appointmentId: string;
   doctorId: string;

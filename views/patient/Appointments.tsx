@@ -1,3 +1,6 @@
+import {BookingDatePicker} from '../../components/ui/BookingDatePicker';
+import {useUrlFilter} from '../../hooks/useUrlFilter';
+import {dateSearchText,displayDate} from '../../utils/date';
 import {chamberSlots} from '../../utils/booking';
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { AlertCircle, Calendar, Filter } from 'lucide-react';
@@ -26,8 +29,8 @@ const useAppointmentsLogic = (onNavigate: (path: string) => void, overridePatien
    const [rawAppointments, setRawAppointments] = useState<any[]>([]);
    const [isLoading, setIsLoading] = useState(true);
    const [cancellingAppId, setCancellingAppId] = useState<string | null>(null);
-   const [statusFilter, setStatusFilter] = useState<'all' | 'upcoming' | 'completed' | 'cancelled'>('upcoming');
-   const [timeFilter, setTimeFilter] = useState<'today' | 'week' | 'month' | 'year' | 'all'>('all');
+   const [statusFilter, setStatusFilter] = useUrlFilter('status','upcoming',['all','upcoming','completed','cancelled','expired','no_show'] as const);
+   const [timeFilter, setTimeFilter] = useUrlFilter('period','all',['today','week','month','year','all'] as const);
 
    // Scalability Preps: State Structured for Future UI
    const [searchQuery, setSearchQuery] = useState('');
@@ -84,7 +87,7 @@ const useAppointmentsLogic = (onNavigate: (path: string) => void, overridePatien
       // Search Filtering (Scalability)
       if (searchQuery.trim()) {
          const query = searchQuery.toLowerCase();
-         filtered = filtered.filter(a => a.doctorName.toLowerCase().includes(query));
+         filtered = filtered.filter(a => `${a.doctorName} ${a.hospitalName} ${dateSearchText(a.date)} ${a.serialNumber}`.toLowerCase().includes(query));
       }
 
       // Hospital/Chamber Filtering (Scalability)
@@ -115,6 +118,7 @@ const useAppointmentsLogic = (onNavigate: (path: string) => void, overridePatien
 
    return {
       session,
+      cancellingAppointment:rawAppointments.find(a=>a.id===cancellingAppId),
       userAppointments: paginatedAppointments, // Switched to paginated view
       totalCount: filteredAppointments.length,
       statusFilter,
@@ -136,7 +140,7 @@ const useAppointmentsLogic = (onNavigate: (path: string) => void, overridePatien
 
 const ICON = '/assets/figma/patient-live-appts/';
 
-type StatusKey = 'all' | 'upcoming' | 'completed' | 'cancelled';
+type StatusKey = 'all' | 'upcoming' | 'completed' | 'cancelled' | 'expired' | 'no_show';
 type TimeKey = 'today' | 'week' | 'month' | 'year' | 'all';
 
 const STATUS_OPTIONS: { id: StatusKey; label: string }[] = [
@@ -144,6 +148,8 @@ const STATUS_OPTIONS: { id: StatusKey; label: string }[] = [
    { id: 'upcoming', label: 'Upcoming' },
    { id: 'completed', label: 'Completed' },
    { id: 'cancelled', label: 'Cancelled' },
+   { id: 'expired', label: 'Expired' },
+   { id: 'no_show', label: 'No-show' },
 ];
 const TIME_OPTIONS: { id: TimeKey; label: string }[] = [
    { id: 'today', label: 'Today' },
@@ -180,7 +186,8 @@ const CancelModal: React.FC<{
    isOpen: boolean;
    onClose: () => void;
    onConfirm: () => void;
-}> = ({ isOpen, onClose, onConfirm }) => {
+   appointment?: Appointment;
+}> = ({ isOpen, onClose, onConfirm, appointment }) => {
    const dialogRef=useDialogFocus(isOpen,onClose);
    if (!isOpen) return null;
    return (
@@ -192,7 +199,7 @@ const CancelModal: React.FC<{
             <div className="flex flex-col gap-2 text-center">
                <h3 id="cancel-appt-title" className="text-ds-title-24 text-content-primary">Cancel Appointment</h3>
                <p className="text-ds-body text-content-secondary">
-                  Are you sure you want to cancel this appointment?<br />
+                  {appointment && <span className="block font-semibold">{appointment.doctorName} · {displayDate(appointment.date)} · {appointment.time} · Queue #{appointment.serialNumber}</span>}Cancel this appointment?<br />
                   <span className="text-[#ed7272]">This action cannot be undone.</span>
                </p>
             </div>
@@ -218,6 +225,7 @@ export const Appointments: React.FC<AppointmentsProps> = ({ onNavigate, override
    const {
       session,
       userAppointments,
+      cancellingAppointment,
       totalCount,
       statusFilter,
       setStatusFilter,
@@ -253,7 +261,7 @@ export const Appointments: React.FC<AppointmentsProps> = ({ onNavigate, override
      return ()=>{active=false;};
    },[rescheduleApp?.id,newDate]);
    const rescheduleRef=useDialogFocus(!!rescheduleApp,()=>setRescheduleApp(null));
-   const startReschedule=(app:any)=>{setRescheduleApp(app);setNewDate('');setNewSlot('');setMoveError('');moveRequest.current=crypto.randomUUID();};
+   const startReschedule=(app:any)=>{setRescheduleApp(app);setNewDate(app.date>=clinicDate()?app.date:clinicDate());setNewSlot('');setMoveError('');moveRequest.current=crypto.randomUUID();};
    const reschedule=async()=>{
       setSaving(true);
       const {error}=await supabase.rpc('reschedule_appointment',{p_id:rescheduleApp.id,p_date:newDate,p_request_id:moveRequest.current,p_preferred_serial:newSlot?Number(newSlot):null});
@@ -262,11 +270,12 @@ export const Appointments: React.FC<AppointmentsProps> = ({ onNavigate, override
       showToast('Appointment rescheduled. Open Track Queue for the new serial.','success');setRescheduleApp(null);retry();
    };
    const [activeReviewApp, setActiveReviewApp] = useState<any>(null);
-   const [view, setView] = useState<'list' | 'grid'>('list');
+   const [view, setView] = useUrlFilter('view','list',['list','grid'] as const);
    const statusMenu = useMenu();
 
    const pageCount = Math.max(1, Math.ceil(totalCount / pagination.itemsPerPage));
    const goToPage = (page: number) => setPagination(p => ({ ...p, currentPage: Math.min(pageCount, Math.max(1, page)) }));
+   const clearFilters=()=>{setStatusFilter('all');setTimeFilter('all');setSearchQuery('');setPagination(p=>({...p,currentPage:1}));};
    const resetPage = () => setPagination(p => ({ ...p, currentPage: 1 }));
 
    const openReview = (app: any) => setActiveReviewApp({
@@ -328,7 +337,7 @@ export const Appointments: React.FC<AppointmentsProps> = ({ onNavigate, override
          {rescheduleApp && <div ref={rescheduleRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Reschedule appointment" className="fixed inset-0 z-[100] bg-black/30 p-4 flex items-center justify-center">
             <div className="bg-white rounded-2xl p-6 space-y-4 max-w-md w-full">
                <h2 className="text-xl">Reschedule appointment</h2><p>The original appointment is cancelled only after the new booking succeeds.</p>
-               <label className="block">New date<input aria-label="New appointment date" type="date" min={clinicDate()} value={newDate} onChange={e=>setNewDate(e.target.value)} className="block border rounded p-2 w-full" /></label>
+               <BookingDatePicker label="New appointment date" value={newDate} min={clinicDate()} onChange={setNewDate} />
                {moveLoading && <p role="status">Loading available times…</p>}
                {moveError && <p role="alert">{moveError}</p>}
                {newDate && !moveLoading && !moveError && fixedSlots && <label className="block">New time slot<select aria-label="New time slot" value={newSlot} onChange={e=>setNewSlot(e.target.value)} className="block border rounded p-2 w-full"><option value="">Choose an available time</option>{moveSlots.map(s=><option key={s.serial} value={s.serial} disabled={s.unavailable}>{s.time} · Slot {s.serial}{s.unavailable?' · Unavailable':''}</option>)}</select>{!moveSlots.some(s=>!s.unavailable) && <p>No available times on this date.</p>}</label>}
@@ -384,8 +393,8 @@ export const Appointments: React.FC<AppointmentsProps> = ({ onNavigate, override
                         ? "You haven't booked any consultations yet."
                         : `There are no consultations matching "${statusFilter}" for this period.`}
                   </p>
-                  <DashboardButton variant="primary" icon={false} className="mt-4 px-6" onClick={() => statusFilter === 'all' ? onNavigate('/patient/home') : setStatusFilter('all')}>
-                     {statusFilter === 'all' ? 'Find a Doctor' : 'Clear Filters'}
+                  <DashboardButton variant="primary" icon={false} className="mt-4 px-6" onClick={clearFilters}>
+                     Clear Filters
                   </DashboardButton>
                </div>
             ) : view === 'grid' ? (
@@ -394,8 +403,8 @@ export const Appointments: React.FC<AppointmentsProps> = ({ onNavigate, override
                // List (339:17054): #f6f6f6 head, 5 columns (min 200), rows gap 24, px16. Below md the table would need sideways
                // scrolling (which would also clip the row menus), so phones get the card grid instead.
                <>
-               {cardGrid('md:hidden')}
-               <div className="hidden md:block">
+               {cardGrid('xl:hidden')}
+               <div className="hidden xl:block">
                   <table className="w-full min-w-[760px] border-separate border-spacing-0 text-left">
                      <TableHead columns={['Doctor', 'Date', 'Serial', 'Status', 'Action']} />
                      <tbody className="text-[14px] text-[#505050]">
@@ -440,6 +449,7 @@ export const Appointments: React.FC<AppointmentsProps> = ({ onNavigate, override
             isOpen={!!cancellingAppId}
             onClose={() => setCancellingAppId(null)}
             onConfirm={handleCancel}
+            appointment={cancellingAppointment}
          />
 
          {activeReviewApp && (

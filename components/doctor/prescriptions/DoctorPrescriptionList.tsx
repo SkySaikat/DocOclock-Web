@@ -40,6 +40,7 @@ export const DoctorPrescriptionList: React.FC<{ doctorId?: string; onAdd: () => 
   const { showToast } = useToast();
   const [rows, setRows] = useState<Row[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+   const [loadError,setLoadError]=useState(false);
   const [search, setSearch] = useState('');
   const [timeFilter, setTimeFilter] = useState<TimeKey>('all');
   const [page, setPage] = useState(1);
@@ -58,7 +59,7 @@ export const DoctorPrescriptionList: React.FC<{ doctorId?: string; onAdd: () => 
           })
           .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
       })
-      .catch(err => console.error('Error loading prescriptions:', err))
+      .catch(()=>setLoadError(true))
       .finally(() => setIsLoading(false));
   }, [doctorId]);
 
@@ -110,7 +111,7 @@ export const DoctorPrescriptionList: React.FC<{ doctorId?: string; onAdd: () => 
       <div className="flex flex-col gap-2 rounded-2xl bg-white p-2">
         <SearchField value={search} onChange={v => { setSearch(v); setPage(1); }} />
 
-        {isLoading ? (
+        {loadError ? <p role="alert" className="p-6">Prescriptions could not be loaded. Please reload to retry.</p> : isLoading ? (
           <p className="py-16 text-center text-ds-body text-content-tertiary">Loading prescriptions...</p>
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center gap-3 py-16 text-center">
@@ -119,7 +120,7 @@ export const DoctorPrescriptionList: React.FC<{ doctorId?: string; onAdd: () => 
           </div>
         ) : (
           <>
-            <ul className="flex flex-col gap-3 p-2 md:hidden">
+            <ul className="flex flex-col gap-3 p-2 xl:hidden">
               {pageRows.map(r => (
                 <li key={r.id} className="flex items-center justify-between gap-3 rounded-ds-lg bg-white p-4 shadow-ds-rise outline outline-1 -outline-offset-1 outline-ink-100">
                   <div className="min-w-0">
@@ -132,13 +133,13 @@ export const DoctorPrescriptionList: React.FC<{ doctorId?: string; onAdd: () => 
                 </li>
               ))}
             </ul>
-            <div className="hidden md:block">
+            <div className="hidden xl:block">
               <table className="w-full border-separate border-spacing-0 text-left">
                 <TableHead columns={['Patient Name', 'Date', 'Serial', 'Status', 'Action']} />
                 <tbody className="text-[14px] text-[#505050]">
                   {pageRows.map((r, i) => (
                     <tr key={r.id}>
-                      <TableCell first={i === 0}><PersonCell name={r.patientName} /></TableCell>
+                      <TableCell first={i === 0}><button className="text-left underline min-h-11" disabled={downloadingId===r.id} onClick={()=>download(r.id)} aria-label={`Open prescription PDF for ${r.patientName}`}><PersonCell name={r.patientName} /></button></TableCell>
                       <TableCell first={i === 0}>{formatLongDate(r.date)}</TableCell>
                       <TableCell first={i === 0}>{r.serialNumber ?? '—'}</TableCell>
                       {/* Figma list status is a plain coloured label (no chip); a saved prescription is always issued. */}

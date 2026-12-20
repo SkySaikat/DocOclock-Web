@@ -1,10 +1,11 @@
+import {BookingDatePicker} from '../../components/ui/BookingDatePicker';
 import {slotHasPassed,chamberSlots} from '../../utils/booking';
 import { consultationMinutes, doctorDisplayName, queueEstimate } from '../../utils/appointments';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Doctor, Chamber, UserRole, Relationship, Appointment } from '../../types';
 import { Button } from '../../components/ui/Button';
 import { MapPin, Clock, Calendar, CalendarDays, ArrowLeft, ArrowRight, Star, GraduationCap, AlertCircle, CheckCircle, X, ChevronRight, Briefcase, Award, Users, Send, Loader2, ShieldCheck, Zap } from 'lucide-react';
-import { getCurrentSession, fetchQueueSnapshot, fetchQueueSession, bookAppointment, fetchDoctorReviews, submitDoctorReview, createNotification } from '../../storage';
+import { fetchAppointments, getCurrentSession, fetchQueueSnapshot, fetchQueueSession, bookAppointment, fetchDoctorReviews, submitDoctorReview, createNotification } from '../../storage';
 import { ChamberCard } from '../../components/ui/ChamberCard';
 import { validateBooking } from '../../utils/bookingUtils';
 import { getLocalISODate, getWeekdayNumber } from '../../utils/date';
@@ -54,7 +55,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
           .single();
         
         if (error) throw error;
-        if (data) setDoctor({ ...data, name:data.full_name || '', experienceYears:data.experience_years || 0, totalPatients:data.total_patients || 0, imageUrl:data.image_url, bmdcNumber:data.bmdc_number } as any);
+        if (data) setDoctor({ ...data, name:doctorDisplayName(data.full_name || ''), experienceYears:data.experience_years || 0, totalPatients:data.total_patients || 0, imageUrl:data.image_url, bmdcNumber:data.bmdc_number } as any);
       } catch (err) {
         setProfileError(true);
       }
@@ -85,7 +86,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
     if(doctor){document.title=`${doctorDisplayName(doctor.name)} | DocOclock`;document.querySelector('meta[property="og:title"]')?.setAttribute('content',document.title);}
   },[doctor,profileError]);
   const [selectedDate, setSelectedDate] = useState(()=>{const d=new URLSearchParams(window.location.search).get('date');return d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d>=getLocalISODate()?d:getLocalISODate();});
-  const [availableChambers, setAvailableChambers] = useState<Chamber[]>([]);
+
   const [selectedChamber, setSelectedChamber] = useState<Chamber | null>(null);
 
   const session = getCurrentSession();
@@ -99,6 +100,18 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
   const [bookingNow,setBookingNow]=useState(Date.now());
   useEffect(()=>{const timer=setInterval(()=>setBookingNow(Date.now()),15000);return ()=>clearInterval(timer);},[]);
   useEffect(()=>setBookingError(null),[selectedDate,selectedChamber?.id,isAddingNew,newPatientData.name]);
+
+  const availableChambers=useMemo(()=>chambers.filter(c=>c.schedule.some((s:any)=>Number(s.day)===getWeekdayNumber(selectedDate) && !slotHasPassed(selectedDate,s.endTime,bookingNow))),[chambers,selectedDate,bookingNow]);
+  const [existingBookings,setExistingBookings]=useState<Appointment[]>([]);
+  const [checkingDuplicate,setCheckingDuplicate]=useState(false);
+  const [duplicateError,setDuplicateError]=useState(false);
+  useEffect(()=>{
+    if(!session?.id || !doctor?.id || !isBookingModalOpen)return;
+    let active=true;setCheckingDuplicate(true);setDuplicateError(false);
+    fetchAppointments({patientId:session.id,doctorId:doctor.id,date:selectedDate}).then(data=>{if(active)setExistingBookings(data);}).catch(()=>{if(active)setDuplicateError(true);}).finally(()=>{if(active)setCheckingDuplicate(false);});
+    return ()=>{active=false;};
+  },[session?.id,doctor?.id,selectedDate,isBookingModalOpen]);
+  const duplicate=existingBookings.find(a=>['waiting','late','consulting'].includes(a.status) && (a.familyMemberName || '').trim().toLowerCase()===(isAddingNew?newPatientData.name.trim().toLowerCase():''));
 
   // Time slot & visit details
   const [selectedTimeSlot, setSelectedTimeSlot] = useState<{ serial: number; time: string } | null>(null);
@@ -130,7 +143,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
     if (selectedDate && isBookingModalOpen) {
       const dayNumeric = getWeekdayNumber(selectedDate);
       const matches = chambers.filter(c => c.schedule.some(s => Number(s.day)===dayNumeric && !slotHasPassed(selectedDate,s.endTime,bookingNow)));
-      setAvailableChambers(matches as any);
+
 
       if (selectedChamber && !matches.some(m => m.id === selectedChamber.id)) {
         setSelectedChamber(null);
@@ -181,13 +194,16 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
 
   const canAdvanceFromStep = (step: number) => {
     if (step === 1) return !!selectedChamber && !isLoadingChambers;
-    if(step === 2 && selectedChamber && Number((selectedChamber as any).consultationDurationMinutes)>0) return !availabilityLoading && !bookingError && chamberSlots(selectedChamber as any,selectedDate,bookingNow).some(s=>!s.elapsed && !takenSerials.has(s.serial)) && (!selectedTimeSlot || !slotHasPassed(selectedDate,selectedTimeSlot.time,bookingNow));
+    if(step===2 && (checkingDuplicate || duplicateError || duplicate))return false;
+    if(step === 2 && selectedChamber && Number((selectedChamber as any).consultationDurationMinutes)>0) return !availabilityLoading && !bookingError && chamberSlots(selectedChamber as any,selectedDate,bookingNow).some(s=>!s.elapsed && !takenSerials.has(s.serial)) && !!selectedTimeSlot && !slotHasPassed(selectedDate,selectedTimeSlot.time,bookingNow);
     if (step === 3) return !isAddingNew || newPatientData.name.trim().length > 0;
     return true;
   };
 
   const handleConfirmBooking = async () => {
     if (!selectedChamber || !selectedDate || !session || isBooking) return;
+    if(Number((selectedChamber as any).consultationDurationMinutes)>0 && !selectedTimeSlot){setBookingStep(2);setBookingError('Choose an available time slot.');return;}
+    if(duplicate){setBookingError('You already have an active booking with this doctor on this date. Open My Appointments to change it.');return;}
     if(selectedTimeSlot && slotHasPassed(selectedDate,selectedTimeSlot.time)){setBookingError("That appointment time has passed. Choose a later slot.");setBookingStep(2);return;}
     setIsBooking(true);
     setBookingError(null);
@@ -612,7 +628,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
             ) : (
               <>
                 {/* Blue header banner — exact Figma treatment */}
-                <div className="bg-medical-500 relative overflow-hidden pt-9 pb-[68px] px-7">
+                <div className="sticky top-0 z-20 bg-medical-500 overflow-hidden py-5 px-7">
                   <img src="/assets/figma/booking-vector25.svg" alt="" className="absolute -top-2 right-6 w-24 opacity-90 pointer-events-none" />
                   <img src="/assets/figma/booking-vector26.svg" alt="" className="absolute top-8 right-24 w-16 opacity-70 pointer-events-none" />
                   <div className="relative flex items-start justify-between">
@@ -650,16 +666,16 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                     <div className="space-y-6 animate-fade-in-up">
                       <div className="space-y-2.5">
                         <p className="font-sans text-[15px] text-[#171717]">Choose Date</p>
-                        <input type="date" min={new Date().toISOString().split('T')[0]} value={selectedDate} onChange={e => setSelectedDate(e.target.value)} className="w-full bg-white drop-shadow-[0px_0px_0.5px_rgba(0,0,0,0.25)] rounded-[8px] px-4 py-3 font-medium text-[#171717] outline-none focus:ring-2 ring-medical-400/30 transition-all cursor-pointer" />
+                        <BookingDatePicker value={selectedDate} onChange={setSelectedDate} />
                       </div>
 
                       {selectedDate && (
                         <div className="space-y-2.5 animate-fade-in-up">
                           <p className="font-sans text-[15px] text-[#171717]">Choose Hospital</p>
-                          {availableChambers.length === 0 ? (
+                          {isLoadingChambers ? <p role="status">Loading chamber availability…</p> : chamberError ? <p role="alert">Chambers could not be loaded. Close and reopen this profile to retry.</p> : availableChambers.length === 0 ? (
                             <div className="bg-rose-50 p-5 rounded-[8px] border border-rose-100 flex items-center gap-3 text-rose-600">
                               <AlertCircle size={20} className="shrink-0" />
-                              <p className="text-sm font-bold">Specialist not available on this date.</p>
+                              <p className="text-sm font-bold">{chambers.some(c=>c.schedule.some((s:any)=>Number(s.day)===getWeekdayNumber(selectedDate)))?'This chamber session has ended. Choose another date.':'No chamber session is scheduled on this date.'}</p>
                             </div>
                           ) : (
                             <div className="space-y-2.5">
@@ -683,6 +699,9 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                     </div>
                   )}
 
+                  {bookingStep===2 && checkingDuplicate && <p role="status">Checking your existing bookings…</p>}
+                  {bookingStep===2 && duplicateError && <p role="alert">Could not check existing bookings. Close and reopen booking to retry.</p>}
+                  {bookingStep>=2 && duplicate && <div role="alert" className="rounded-xl bg-amber-50 p-4 text-amber-900"><p>You already have an active booking on this date. Change it in My Appointments.</p><button className="underline p-2" onClick={()=>onNavigate?.('/patient/appointments')}>My Appointments</button><button className="underline p-2" onClick={()=>{setIsAddingNew(true);setBookingStep(3);}}>Book for a family member</button></div>}
                   {bookingStep === 2 && selectedChamber && (
                     <div className="space-y-6 animate-fade-in-up">
                       <div className="flex items-center justify-between bg-medical-50 rounded-[8px] px-4 py-3">
@@ -709,7 +728,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                         });
                         return (
                           <div className="space-y-2.5">
-                            <p className="font-sans text-[15px] text-[#171717]">Choose Time Slot</p>{availabilityLoading && <p role="status">Refreshing available slots…</p>}
+                            <p className="font-sans text-[15px] text-[#171717]">Choose estimated time slot</p>{availabilityLoading && <p role="status">Refreshing available slots…</p>}
                             <div className="grid grid-cols-3 gap-2">
                               {slots.map(slot => {
                                 const elapsed=slotHasPassed(selectedDate,slot.time,bookingNow);
@@ -729,7 +748,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                                 );
                               })}
                             </div>
-                            {!selectedTimeSlot && <p className="text-[11px] text-[#595959]">Choose a preferred start time, or skip for the earliest available slot. Your serial is a booking ID, not the number of people ahead. Actual times depend on the live queue.</p>}
+                            {!selectedTimeSlot && <p className="text-[11px] text-[#595959]">Choose a time slot to continue. Your queue number follows slot order; cancelled places can be reused. This is an estimated time, not a guaranteed consultation start.</p>}
                           </div>
                         );
                       })() : (
@@ -783,7 +802,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                         </select>
                       </div>
                       <div className="space-y-2.5">
-                        <p className="font-sans text-[15px] text-[#171717]">Chief Complaint <span className="text-[#595959] text-[12px]">(optional)</span></p>
+                        <p className="font-sans text-[15px] text-[#171717]">Reason for visit (optional) <span className="text-[#595959] text-[12px]">(optional)</span></p>
                         <textarea rows={2} placeholder="e.g. Chest pain, shortness of breath..." value={chiefComplaint} onChange={e => setChiefComplaint(e.target.value)} className="w-full px-4 py-3 bg-white drop-shadow-[0px_0px_0.5px_rgba(0,0,0,0.25)] rounded-[8px] text-sm font-medium text-[#171717] outline-none resize-none focus:ring-2 ring-medical-400/30 transition-all" />
                       </div>
                     </div>
@@ -820,7 +839,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                     {bookingStep === 1 ? 'Cancel' : 'Back'}
                   </button>
                   <button
-                    onClick={() => bookingStep === 4 ? handleConfirmBooking() : (canAdvanceFromStep(bookingStep) && setBookingStep(s => s + 1))}
+                    onClick={() => bookingStep === 4 ? handleConfirmBooking() : (canAdvanceFromStep(bookingStep) && setBookingStep(s => s === 3 && Number((selectedChamber as any)?.consultationDurationMinutes)>0 && !selectedTimeSlot ? 2 : s + 1))}
                     disabled={!canAdvanceFromStep(bookingStep) || (bookingStep === 4 && (isBooking || !!bookingError?.includes("already have an active booking")))}
                     className="bg-medical-500 hover:bg-medical-600 flex-1 min-w-0 flex items-center justify-center gap-2 rounded-full h-12 text-[15px] text-white font-medium transition-all active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
                   >

@@ -9,13 +9,14 @@ vi.mock('../storage',()=>({fetchAppointments:mocks.fetch}));
 vi.mock('../hooks/useGoogleCalendar',()=>({useGoogleCalendar:()=>({isConnected:false,isConfigured:false})}));
 import {More} from '../views/patient/More';
 it('account rows open working profile, payment and support actions',async()=>{
+ const scroll=vi.fn();Element.prototype.scrollIntoView=scroll;
  const navigate=vi.fn();const view=render(<More onNavigate={navigate} onLogout={vi.fn()}/>);
  fireEvent.click(view.getByText('Edit Profile'));
  fireEvent.change(view.getByLabelText('Full name'),{target:{value:'Updated QA Patient'}});
  await act(async()=>{fireEvent.click(view.getByText('Save profile'));});
  expect(mocks.update).toHaveBeenCalledWith({full_name:'Updated QA Patient',phone:null});expect(mocks.refresh).toHaveBeenCalled();
  await act(async()=>{fireEvent.click(view.getByText('Payment History'));});
- expect(mocks.fetch).toHaveBeenCalledWith({patientId:'patient'});expect(view.getByText(/Not recorded paid/)).toBeTruthy();
+ expect(scroll).toHaveBeenCalled();expect(mocks.fetch).toHaveBeenCalledWith({patientId:'patient'});expect(view.getByText(/Not recorded paid/)).toBeTruthy();
  fireEvent.click(view.getByText('Help & Support'));expect(navigate).toHaveBeenCalledWith('/contact-us');
  fireEvent.click(view.getByText('Privacy & Security'));expect(view.getByText('Reset password')).toBeTruthy();view.unmount();
 });

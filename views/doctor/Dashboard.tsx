@@ -26,6 +26,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
   const [isResolving, setIsResolving] = useState(true);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [monthCount, setMonthCount] = useState(0);
+  const [countsLoading,setCountsLoading]=useState(true);
   const [progressionPct, setProgressionPct] = useState<number | null>(null);
   const today = getLocalISODate();
 
@@ -117,7 +118,8 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
 
   // This-month vs. last-month appointment volume, for the "Progression" stat.
   useEffect(() => {
-    if (!doctorId) return;
+    if (!doctorId || !selectedHospitalId) return;
+    let active=true;setCountsLoading(true);
     const monthStart=today.slice(0,7)+'-01';
     const lastMonthEnd=new Date(Date.parse(monthStart+'T00:00:00Z')-86400000).toISOString().slice(0,10);
     const lastMonthStart=lastMonthEnd.slice(0,7)+'-01';
@@ -127,15 +129,19 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
         fetchAppointmentCountInRange(doctorId, selectedHospitalId, monthStart, today),
         fetchAppointmentCountInRange(doctorId, selectedHospitalId, lastMonthStart, lastMonthEnd),
       ]);
-      setMonthCount(thisMonth);
+      if(!active)return;
+      setMonthCount(thisMonth);setCountsLoading(false);
       // One decimal, like Figma's "-10.4%" (was rounded to a whole percent).
       setProgressionPct(lastMonth > 0 ? Math.round(((thisMonth - lastMonth) / lastMonth) * 1000) / 10 : null);
-    })();
+    })().catch(()=>{if(active){setLoadError(true);setCountsLoading(false);}});
+    return ()=>{active=false;};
   }, [doctorId, selectedHospitalId, today]);
 
   // The hospital switcher (open / close / outside click / Esc) lives in <HospitalSwitcher/>.
 
   if (!doctor) return null;
+  if(isResolving)return <div role="status" aria-label="Loading dashboard" className="min-h-[400px] animate-pulse rounded-2xl bg-slate-100 p-8">Loading your chamber and appointments…</div>;
+  if(loadError)return <p role="alert">Dashboard could not be loaded. <button onClick={()=>void fetchData()} className="underline">Retry</button></p>;
 
   // 1. All Today's Appointments for this Doctor (Global Scope)
   const doctorTodayAppointments = appointments;
@@ -182,7 +188,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
             selectedId={selectedHospitalId}
             selectedName={selectedHospitalName}
             getCount={id => doctorTodayAppointments.filter(a => String(a.hospitalId) === id && !['cancelled','expired','no_show'].includes(a.status)).length}
-            onSelect={setSelectedHospitalId}
+            onSelect={id=>{setCountsLoading(true);setSelectedHospitalId(id);}}
           />
         )}
       </div>
@@ -205,7 +211,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
         />
 
         <div className="flex min-w-0 flex-col gap-4 lg:max-w-[896px] lg:flex-1">
-          <AppointmentsCard today={totalPatients} month={monthCount} progressionPct={progressionPct} loading={isResolving} />
+          <AppointmentsCard today={totalPatients} month={monthCount} progressionPct={progressionPct} loading={countsLoading} />
 
           <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-start">
             <QueueStatusCard

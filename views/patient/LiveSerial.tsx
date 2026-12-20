@@ -144,10 +144,10 @@ export const LiveSerial: React.FC<LiveSerialProps> = ({ appointmentId }) => {
 
    const isMyTurn = currentServing?.id === myApp.id;
    const delayMins = Number(sessionMeta.delayMinutes) || 0;
-   const fmtTime = (d: Date) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true }).toLowerCase();
+   const fmtTime = (d: Date) => d.toLocaleTimeString('en-GB', { timeZone:'Asia/Dhaka', hour: 'numeric', minute: '2-digit', hour12: true }).toLowerCase();
    const serialLabel = `#${String(myApp.serialNumber).padStart(2, '0')}`;
-   const startLabel = fmtTime(stats.estimatedTime);
-   const waitLabel = isMyTurn ? 'Now' : stats.waitTimeMinutes >= 60
+   const startLabel = notStarted ? 'Awaiting doctor' : fmtTime(stats.estimatedTime);
+   const waitLabel = notStarted ? 'Pending' : isMyTurn ? 'Now' : stats.waitTimeMinutes >= 60
       ? `${Math.floor(stats.waitTimeMinutes / 60)}h ${stats.waitTimeMinutes % 60}m`
       : `~${stats.waitTimeMinutes}`;
 
@@ -203,7 +203,7 @@ export const LiveSerial: React.FC<LiveSerialProps> = ({ appointmentId }) => {
                   <span className="grid size-9 place-items-center rounded-full bg-primary-50 text-primary-600"><Hourglass size={16} /></span>
                </div>
                <p className="font-display text-[44px] font-extrabold leading-none text-content-primary">{waitLabel}</p>
-               <p className="text-[14px] text-content-secondary">{isMyTurn || stats.waitTimeMinutes >= 60 ? 'approximately' : 'minutes'}</p>
+               <p className="text-[14px] text-content-secondary">{notStarted ? 'Updates when the doctor starts' : isMyTurn || stats.waitTimeMinutes >= 60 ? 'approximately' : 'minutes'}</p>
             </section>
             <section aria-label="People ahead" className="flex flex-col justify-between gap-3 rounded-ds-xl bg-white p-6 shadow-ds-rise outline outline-1 -outline-offset-1 outline-ink-100">
                <div className="flex items-center justify-between">

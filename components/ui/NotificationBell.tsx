@@ -84,10 +84,10 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ recipientId,
               {unreadCount > 0 && (
                 <button
                   onClick={markAllAsRead}
-                  className="flex items-center gap-1 text-[10px] font-black text-medical-600 hover:text-medical-700 px-2 py-1 rounded-lg hover:bg-medical-50 transition-colors"
+                  className="flex items-center gap-1 min-h-11 text-[12px] font-semibold text-medical-600 hover:text-medical-700 px-2 py-1 rounded-lg hover:bg-medical-50 transition-colors"
                   title="Mark all as read"
                 >
-                  <CheckCheck size={12} /> All read
+                  <CheckCheck size={16} /> Mark all read
                 </button>
               )}
               <button onClick={() => setOpen(false)} className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 transition-colors">

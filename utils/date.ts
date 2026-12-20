@@ -20,3 +20,8 @@ export function hourLabel(time: string): string {
     if(match[3]) hour=hour%12+(match[3].toUpperCase()==='PM'?12:0);
     return `${hour%12 || 12} ${hour>=12?'PM':'AM'}`;
 }
+
+/** Human-readable dates independent of the browser's US date-input preference. */
+export const displayDate=(date:string)=> /^\d{4}-\d{2}-\d{2}$/.test(date)
+ ? new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'Asia/Dhaka'}).format(new Date(date+'T12:00:00+06:00')) : date;
+export const dateSearchText=(date:string)=>`${date} ${displayDate(date)} ${date.slice(8,10)}/${date.slice(5,7)}/${date.slice(0,4)}`.toLowerCase();

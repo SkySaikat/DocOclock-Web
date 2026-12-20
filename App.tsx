@@ -65,7 +65,7 @@ const App: React.FC = () => {
     return (!path || path === '/index.html') ? '/' : path;
   };
   const [currentPath, setCurrentPath] = useState(getInitialPath);
-  const [userRole, setUserRole] = useState<UserRole | undefined>(undefined);
+  const userRole = authRole;
   const [sessionUser, setSessionUser] = useState<any>(null);
   const [selectedDoctor, setSelectedDoctor] = useState<Doctor | null>(null);
   const [activeAppointmentId, setActiveAppointmentId] = useState<string | null>(()=>new URLSearchParams(window.location.search).get('appointment'));
@@ -112,7 +112,6 @@ const App: React.FC = () => {
   useEffect(() => {
 
     if (!authLoading) {
-      setUserRole(authRole);
       setSessionUser(profile);
 
       // Auto-navigation on first load if already logged in
@@ -185,8 +184,8 @@ const App: React.FC = () => {
     }
   };
 
-  const handleLogout = () => {
-    authLogout();
+  const handleLogout = async () => {
+    await authLogout();
     navigate('/');
   };
 
@@ -220,7 +219,7 @@ const App: React.FC = () => {
     setCurrentPath(redirect);
     setSelectedDoctor(null);
     setIsLoginModalOpen(redirect === '/login');
-    showToast(authRole ? 'You have been returned to your own dashboard.' : 'Please sign in to access this page.', 'info');
+    if(authRole) showToast('You have been returned to your own dashboard.', 'info');
   }, [redirect, authRole]);
 
   useEffect(() => {
@@ -233,7 +232,7 @@ const App: React.FC = () => {
 
   const publicPage=['/','/index.html','/patient/home','/patient/doctors','/about-us','/for-doctors','/contact-us','/hospitals','/doctor-login','/login','/forgot-password'].includes(currentPath) || matchesDoctorProfile(currentPath);
   const renderView = () => {
-    if ((authLoading && !publicPage) || redirect) return <PageLoader />;
+    if ((authLoading && (!publicPage || ['/doctor-login','/admin-login','/login','/patient/home'].includes(currentPath))) || redirect) return <PageLoader />;
     if (currentPath === '/reset-password') return <AccountRecovery reset />;
     if (currentPath === '/forgot-password') return <AccountRecovery />;
     const isPatient = userRole === UserRole.PATIENT;

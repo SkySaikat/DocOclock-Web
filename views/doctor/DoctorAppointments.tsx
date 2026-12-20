@@ -1,3 +1,5 @@
+import {useUrlFilter} from '../../hooks/useUrlFilter';
+import {dateSearchText} from '../../utils/date';
 import React, { useEffect, useMemo, useState } from 'react';
 import { DoctorStorage, fetchAppointments } from '../../storage';
 import { Appointment } from '../../types';
@@ -50,12 +52,12 @@ export const DoctorAppointments: React.FC<{ onNavigate?: (path: string) => void 
    const [appointments, setAppointments] = useState<Appointment[]>([]);
    const [isLoading, setIsLoading] = useState(true);
    const [search, setSearch] = useState('');
-   const [view, setView] = useState<'grid' | 'list'>('grid');
+   const [view, setView] = useUrlFilter('view','grid',['grid','list'] as const);
    const [page, setPage] = useState(1);
    const [perPage, setPerPage] = useState(12);
-   const [timeFilter, setTimeFilter] = useState<TimeKey>('today');
+   const [timeFilter, setTimeFilter] = useUrlFilter<TimeKey>('period','today',TIME_OPTIONS.map(o=>o.id));
    const [detail,setDetail]=useState<Appointment|null>(null);
-   const [statusFilter, setStatusFilter] = useState<StatusKey>('all');
+   const [statusFilter, setStatusFilter] = useUrlFilter<StatusKey>('status','all',STATUS_OPTIONS.map(o=>o.id));
    const statusMenu = useMenu();
 
    useEffect(() => {
@@ -68,7 +70,7 @@ export const DoctorAppointments: React.FC<{ onNavigate?: (path: string) => void 
    const filtered = useMemo(() => {
       const term = search.toLowerCase();
       return appointments
-         .filter((a) => !term || a.patientName.toLowerCase().includes(term))
+         .filter((a) => !term || `${a.patientName} ${a.hospitalName} ${dateSearchText(a.date)} ${a.serialNumber}`.toLowerCase().includes(term))
          .filter((a) => statusFilter === 'all' || a.status === statusFilter)
          .filter((a) => inTimeWindow(a.date, timeFilter))
          .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
@@ -111,6 +113,7 @@ export const DoctorAppointments: React.FC<{ onNavigate?: (path: string) => void 
          {detail && <section aria-label="Appointment details" className="bg-white rounded-2xl p-6 space-y-3"><h2 className="text-xl">Appointment details</h2><p>{detail.patientName} · Serial #{detail.serialNumber}</p><p>Appointment date: {detail.date} · {detail.time}</p><p>{detail.hospitalName} · {detail.cancelledBy==='rescheduled'?'Rescheduled to another booking':STATUS_LABEL[detail.status]}</p><p>Fee: ৳{detail.fee} · {detail.paymentStatus==='paid'?'Recorded paid':'Pay at chamber'}</p>{detail.date===today && <button className="underline mr-4" onClick={()=>onNavigate?.('/doctor/serial-manager')}>Open today’s queue</button>}<button className="underline" onClick={()=>setDetail(null)}>Close details</button></section>}
          {/* Row 1: white r16 panel */}
          <div className="flex flex-col gap-4 rounded-2xl bg-white p-2">
+            <button className="self-end underline p-2" onClick={()=>{setSearch('');setStatusFilter('all');setTimeFilter('all');setPage(1);}}>Clear filters</button>
             <div className="flex items-center justify-between gap-3">
                <SearchField
                   value={search}
@@ -137,7 +140,7 @@ export const DoctorAppointments: React.FC<{ onNavigate?: (path: string) => void 
             ) : (
                <>
                   {/* Grid (255:11765): User Cards, min 280, wrap, gap 12. Phones always get this view. */}
-                  <div className={`grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3 ${view === 'list' ? 'md:hidden' : ''}`}>
+                  <div className={`grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-3 ${view === 'list' ? 'xl:hidden' : ''}`}>
                      {pageItems.map((appt) => (
                         <QueuePatientCard
                            key={appt.id}
@@ -153,7 +156,7 @@ export const DoctorAppointments: React.FC<{ onNavigate?: (path: string) => void 
                      ))}
                   </div>
                   {view === 'list' && (
-                     <div className="hidden md:block">
+                     <div className="hidden xl:block">
                         <table className="w-full border-separate border-spacing-0 text-left">
                            <TableHead columns={['Patient Name', 'Date', 'Serial', 'Status', 'Action']} />
                            <tbody className="text-[14px] text-[#505050]">

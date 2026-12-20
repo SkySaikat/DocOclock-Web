@@ -9,6 +9,8 @@ for(const page of publicPages) {
 for(const path of ['/live-serial','/patient/prescriptions','/patient/appointments','/doctor/dashboard']) assert.ok(!sitemap.includes(path));
 assert.ok((await readFile('dist/app.html','utf8')).includes('noindex,nofollow'));
 assert.ok((await readFile('dist/robots.txt','utf8')).includes('Sitemap:'));
-assert.ok((await readFile('dist/website.md','utf8')).includes('Fees are paid at the chamber'));
+const guide=await readFile('dist/website.md','utf8');
+assert.ok(guide.includes('Fees are paid at the chamber'));
+assert.ok(!/BMDC-200[146]|S1234|\/doctor\/[0-9a-f]{8}-/i.test(guide),'the guide must not publish individual doctor identifiers');
 assert.ok((await readFile('dist/llms.txt','utf8')).includes('/website.md'));
 console.log('PASS: crawlable public HTML, canonical metadata, private route exclusion, sitemap, robots, Markdown and llms.txt');

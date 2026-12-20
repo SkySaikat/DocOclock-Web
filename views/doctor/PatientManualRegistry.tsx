@@ -1,5 +1,5 @@
 import {supabase} from '../../supabase';
-import {validPatientPhone} from '../../utils/booking';
+import {validPatientPhone,walkInHours} from '../../utils/booking';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Appointment, Gender } from '../../types';
 import { Loader2, Minus, Plus, X, CalendarCheck, UserSquare, FileText, ChevronDown } from 'lucide-react';
@@ -47,6 +47,8 @@ export const PatientManualRegistry: React.FC<PatientManualRegistryProps> = ({ on
     const requestId=useRef(crypto.randomUUID());
     const [formError,setFormError]=useState('');
     const today = getLocalISODate();
+    const [now,setNow]=useState(Date.now());
+    useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),15000);return ()=>clearInterval(timer);},[]);
 
     useEffect(() => {
         const loadData = async () => {
@@ -89,6 +91,7 @@ export const PatientManualRegistry: React.FC<PatientManualRegistryProps> = ({ on
         chambers.find(c => c.id === selectedChamberId),
         [chambers, selectedChamberId]);
 
+    const hours=walkInHours(selectedChamber,today,now);
     const handleSaveReservedCount = async (count: number) => {
         if (!doctor?.id || !selectedChamberId) return;
         setIsSavingReserved(true);
@@ -119,12 +122,13 @@ export const PatientManualRegistry: React.FC<PatientManualRegistryProps> = ({ on
         if (!doctor || !selectedChamber || !formData.name || !formData.phone) return;
 
         if(isSubmitting)return;
+        if(!walkInHours(selectedChamber,today).open){setFormError(hours.message);return;}
         if(formData.name.trim().length<2 || !validPatientPhone(formData.phone)) {setFormError('Enter a name and a valid Bangladesh mobile number.');return;}
         setIsSubmitting(true);setFormError('');
         try {
             const {data,error}=await supabase.rpc('register_walk_in',{p_chamber_id:selectedChamber.id,p_request_id:requestId.current,p_name:formData.name.trim(),p_phone:formData.phone,p_age:formData.age?Number(formData.age):null,p_gender:formData.gender,p_slot:formData.serialNumber?Number(formData.serialNumber):null});
             if(error)throw error;
-            showToast(`${formData.name} registered as serial #${data.serial_number} and added to today's queue.`,'success');
+            showToast(`${formData.name} registered as serial #${data.booking_slot_number ?? data.serial_number} and added to today's queue.`,'success');
             requestId.current=crypto.randomUUID();setStep(0);
             setFormData({name:'',phone:'',age:'',gender:'Male',serialNumber:''});
         } catch(error:any) {
@@ -154,6 +158,7 @@ export const PatientManualRegistry: React.FC<PatientManualRegistryProps> = ({ on
                 </div>
 
                 <BookSteps step={step} />
+                {!isLoading && <p role={hours.open?'note':'alert'} className="text-sm text-ink-700">{hours.message}</p>}
                 {formError && <p role="alert" className="text-red-700">{formError}</p>}
 
                 {isLoading ? (
@@ -196,9 +201,10 @@ export const PatientManualRegistry: React.FC<PatientManualRegistryProps> = ({ on
                     </div>
                 ) : (
                     <div className="flex flex-col gap-4">
+                        <section aria-label="Appointment review" className="rounded-xl bg-slate-50 p-4 space-y-2"><p>{formData.name} · {formData.age || 'Age not supplied'} · {formData.gender}</p><p>{formData.phone}</p><p>{selectedChamber?.hospitalName} · {today} · Walk-in</p><p>৳{selectedChamber?.feeNormal ?? 0} payable at the chamber</p></section>
                         <Field label="Reserved Slot">
                             <div className={`${FIELD} flex items-center justify-between`}>
-                                <span className="text-content-secondary">{reservedSlotsCount>0?`${reservedSlotsCount} reserved · slots 1–${reservedSlotsCount}`:'No slots reserved'}</span>
+                                <span className="text-content-secondary">{reservedSlotsCount>0?`${reservedSlotsCount} places held for walk-ins · queue numbers 1–${reservedSlotsCount}`:'No slots reserved'}</span>
                                 <span className="flex items-center gap-1">
                                     <button type="button" aria-label="Fewer reserved slots" onClick={() => handleSaveReservedCount(Math.max(0, reservedSlotsCount - 1))} disabled={isSavingReserved}
                                         className="grid size-7 place-items-center rounded-full bg-white text-content-secondary disabled:opacity-50"><Minus size={12} /></button>
@@ -216,7 +222,7 @@ export const PatientManualRegistry: React.FC<PatientManualRegistryProps> = ({ on
 
                 <div className="flex items-center gap-2">
                     {step > 0 && <DashboardButton type="button" variant="secondary" icon={false} onClick={() => setStep((step - 1) as 0 | 1)} className="flex-1 px-4">Back</DashboardButton>}
-                    <DashboardButton type="submit" variant="primary" icon={false} disabled={!canNext || isSubmitting || isLoading} className={`${step > 0 ? 'flex-[2]' : 'w-full'} px-4`}>
+                    <DashboardButton type="submit" variant="primary" icon={false} disabled={!canNext || isSubmitting || isLoading || !hours.open} className={`${step > 0 ? 'flex-[2]' : 'w-full'} px-4`}>
                         {step < 2 ? 'Next' : isSubmitting ? 'Registering...' : 'Confirm'}
                     </DashboardButton>
                 </div>

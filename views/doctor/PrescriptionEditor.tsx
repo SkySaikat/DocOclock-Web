@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { Trash2, Printer, Search, X, Star, Calendar, Eye, Edit3, Check, ChevronDown, Plus, Loader2, Tag } from 'lucide-react';
 import { useToast } from '../../components/ToastProvider';
 import { DashboardButton, MaskIcon } from '../../components/dashboard';
@@ -44,7 +44,7 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
   const [diagnosis, setDiagnosis] = useState<string>('');
   const [tests, setTests] = useState<string[]>([]);
   const [selectedMeds, setSelectedMeds] = useState<PrescriptionMedicine[]>([]);
-  const [advice, setAdvice] = useState('Avoid fatty foods. Walk for 30 mins daily.');
+  const [advice, setAdvice] = useState('');
   const [followUpDate, setFollowUpDate] = useState<string>(''); // YYYY-MM-DD
 
   // Chamber/Template State
@@ -227,12 +227,18 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
     setFavorites(prev => prev.includes(medId) ? prev.filter(id => id !== medId) : [...prev, medId]);
   };
 
+  const saveId = useRef(`rx-${crypto.randomUUID()}`);
+  useEffect(()=>{saveId.current=`rx-${crypto.randomUUID()}`;},[initialPatient?.appointmentId]);
+  const saveLock = useRef(false);
+  const [savingPrescription,setSavingPrescription] = useState(false);
   // FINISH & SEND Logic (Refactored for Structured System)
   const handleFinishPrescription = async () => {
     if (!patientName) { showToast('Patient name is required', 'warning'); setStep(0); return; }
     if (!initialPatient?.appointmentId) { showToast('No active appointment found. Please start from the queue.', 'warning'); return; }
 
-    const prescriptionId = `rx-${crypto.randomUUID().slice(0, 8)}`;
+    if(saveLock.current)return;
+    saveLock.current=true;setSavingPrescription(true);
+    const prescriptionId = saveId.current;
 
     // 1. Mandatory Structured Payload
     const rxRecord: Prescription = {
@@ -272,7 +278,7 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
 
     try {
       // 3. Structured Persistence (Supabase)
-      await savePrescriptionToSupabase(rxRecord);
+      await savePrescriptionToSupabase({...rxRecord, completeAppointment:true});
 
       // 4. Auto-create pharmacy order (fire and show order number)
       let pharmacyOrderNumber = '';
@@ -299,7 +305,7 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
     } catch (error) {
       console.error('Error saving prescription to Supabase:', error);
       showToast('Failed to save prescription to cloud. Please try again.', 'error');
-    }
+    } finally {saveLock.current=false;setSavingPrescription(false);}
   };
 
   const catalogCategories = useMemo(() => {
@@ -385,7 +391,7 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
         {(['editor', 'preview'] as const).map(v => (
           <button key={v} role="tab" aria-selected={mobileView === v} onClick={() => setMobileView(v)}
             className={`flex h-10 flex-1 items-center justify-center gap-2 rounded-full text-ds-body transition-colors duration-ds-fast ease-ds-out ${mobileView === v ? 'bg-primary-500 text-white' : 'text-content-tertiary'}`}>
-            {v === 'editor' ? <><Edit3 size={14} /> Editor</> : <><Eye size={14} /> Preview Rx <span className={`rounded-full px-1.5 text-[10px] ${mobileView === v ? 'bg-white/20' : 'bg-primary-50 text-primary-600'}`}>{selectedMeds.length}</span></>}
+            {v === 'editor' ? <><Edit3 size={14} /> Editor</> : <><Eye size={14} /> Preview prescription <span className={`rounded-full px-1.5 text-[10px] ${mobileView === v ? 'bg-white/20' : 'bg-primary-50 text-primary-600'}`}>{selectedMeds.length}</span></>}
           </button>
         ))}
       </div>
@@ -723,7 +729,7 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
             {step < 2 ? (
               <DashboardButton variant="primary" icon={false} onClick={() => setStep((step + 1) as 1 | 2)} className={`${step > 0 ? 'flex-[1.1]' : 'w-full'} px-4`}>Next</DashboardButton>
             ) : (
-              <DashboardButton variant="primary" icon={false} onClick={handleFinishPrescription} className="flex-[1.1] px-4">Confirm</DashboardButton>
+              <DashboardButton variant="primary" icon={false} disabled={savingPrescription} onClick={handleFinishPrescription} className="flex-[1.1] px-4">{savingPrescription?'Saving…':'Save prescription & end consultation'}</DashboardButton>
             )}
           </div>
         </section>

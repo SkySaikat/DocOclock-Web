@@ -9,7 +9,7 @@ import '../../components/landing/landing.css';
 import { ArcGauge } from '../../components/ui/ArcGauge';
 import { DepartmentPicker } from '../../components/patient/DepartmentPicker';
 import { encodeFilter } from '../../utils/departments';
-import { useCountUp, useInView } from '../../hooks/useInView';
+import { useInView } from '../../hooks/useInView';
 import { CalendarDays, Check, ChevronRight, FileText, Radio, ShieldCheck, Clock } from 'lucide-react';
 
 interface HomeProps {
@@ -199,7 +199,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, onSelectDoctor, userRole
                </div>
 
                <div aria-label="Preview of what you see after booking" className="flex w-full flex-col gap-5">
-                  <p className="text-center text-[13px] font-semibold uppercase tracking-[0.18em] text-ink-400">Preview · what you see after booking</p>
+                  <p className="text-center text-[13px] font-semibold uppercase tracking-[0.18em] text-ink-400">Illustration · sample queue, not live data</p>
                   <div className="flex items-center gap-4 rounded-2xl border border-ink-100 bg-white p-6 shadow-sm">
                      <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-primary-50 text-primary-600"><Check size={22} /></span>
                      <div>
@@ -217,13 +217,13 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, onSelectDoctor, userRole
                   <div className="grid grid-cols-2 divide-x divide-ink-100 rounded-2xl border border-ink-100 bg-white p-6 shadow-sm">
                      <div className="pr-6">
                         <p className="text-[13px] font-semibold uppercase tracking-[0.12em] text-ink-400">Estimated wait</p>
-                        <p className="mt-1 font-display text-[34px] font-extrabold text-ink-900">~45</p>
+                        <p className="mt-1 font-display text-[34px] font-extrabold text-ink-900">~30</p>
                         <p className="text-[15px] text-ink-500">minutes</p>
                      </div>
                      <div className="pl-6">
-                        <p className="text-[13px] font-semibold uppercase tracking-[0.12em] text-ink-400">People ahead</p>
-                        <p className="mt-1 font-display text-[34px] font-extrabold text-ink-900">3</p>
-                        <p className="text-[15px] text-ink-500">patients · 15 min each</p>
+                        <p className="text-[13px] font-semibold uppercase tracking-[0.12em] text-ink-400">Waiting ahead</p>
+                        <p className="mt-1 font-display text-[34px] font-extrabold text-ink-900">2</p>
+                        <p className="text-[15px] text-ink-500">patients · 15 min each, excluding the current consultation</p>
                      </div>
                   </div>
                </div>
@@ -464,14 +464,14 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, onSelectDoctor, userRole
 // Figma Group 18 / Group 17: 84px white bar, six items (24px sparkle + Inter 18/28 #868887), gap 72.
 const SpecialtyRow: React.FC = () => (
    <div className="w-full overflow-hidden bg-white py-7">
-      <div className="flex w-max animate-marquee motion-reduce:w-full motion-reduce:animate-none motion-reduce:justify-center">
-         {[...SPECIALTY_ROW, ...SPECIALTY_ROW].map((label, i) => {
+      <div className="flex flex-wrap justify-center gap-y-4">
+         {SPECIALTY_ROW.map((label, i) => {
             const isCopy = i >= SPECIALTY_ROW.length;
             return (
                <span
                   key={i}
                   aria-hidden={isCopy || undefined}
-                  className={`flex shrink-0 items-center gap-4 whitespace-nowrap px-9 font-inter text-[18px] leading-7 text-[#868887] ${isCopy ? 'motion-reduce:hidden' : ''}`}
+                  className={`flex shrink-0 items-center gap-4 whitespace-nowrap px-9 font-inter text-[18px] leading-7 text-ink-600 ${isCopy ? 'motion-reduce:hidden' : ''}`}
                >
                   <img src="/assets/figma/icon-sparkle.svg" alt="" className="h-6 w-6 shrink-0" />
                   {label}
@@ -639,13 +639,13 @@ const PanelMockup: React.FC<{ panel: number }> = ({ panel }) => {
 };
 
 const DoctorPanelMock: React.FC = () => {
-   const today = useCountUp(24, 'doctor', 1100);
-   const month = useCountUp(412, 'doctor', 1500);
-   const done = useCountUp(14 / 24, 'doctor', 1500);
-   const consulting = useCountUp(1 / 24, 'doctor', 1500);
+   const today = 24;
+   const month = 412;
+   const done = 14 / 24;
+   const consulting = 1 / 24;
 
    return (
-      <div className={PANEL_SHELL}>
+      <div className={PANEL_SHELL}><p className="text-sm font-semibold text-ink-700">Illustration · sample data, not platform totals</p>
          <div {...rise(0)} className="flex w-fit gap-1 rounded-full bg-white p-1 shadow-sm">
             {['Overview', 'Queue', 'Appointments'].map((t, i) => (
                <span key={t} className={`rounded-full px-3 py-1.5 text-[11px] font-semibold sm:px-4 sm:text-[12px] ${i === 0 ? 'bg-primary-500 text-white' : 'text-ink-400'}`}>{t}</span>
@@ -700,9 +700,9 @@ const DoctorPanelMock: React.FC = () => {
 };
 
 const PatientPanelMock: React.FC = () => {
-   const serial = useCountUp(24, 'patient', 900);
+   const serial = 24;
    return (
-      <div className={PANEL_SHELL}>
+      <div className={PANEL_SHELL}><p className="text-sm font-semibold text-ink-700">Illustration · sample data, not platform totals</p>
          <div {...rise(0)} className="flex items-center gap-4 rounded-2xl bg-white p-4 shadow-sm sm:p-5">
             <div className="grid size-12 shrink-0 place-items-center rounded-full bg-primary-100 font-display font-bold text-primary-600 sm:size-14">DR</div>
             <div className="min-w-0 flex-1">
@@ -737,7 +737,7 @@ const PatientPanelMock: React.FC = () => {
 const AppointmentPanelMock: React.FC = () => {
    const appts = [{ t: '10:00 AM', n: 'John Doe' }, { t: '11:30 AM', n: 'Fatima Akter' }, { t: '2:00 PM', n: 'Rahim Uddin' }];
    return (
-      <div className={PANEL_SHELL}>
+      <div className={PANEL_SHELL}><p className="text-sm font-semibold text-ink-700">Illustration · sample data, not platform totals</p>
          <div {...rise(0)} className="rounded-2xl bg-white p-4 shadow-sm sm:p-5">
             <p className="mb-3 font-display font-bold text-ink-800">Pick a day</p>
             <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
@@ -776,8 +776,8 @@ const QueuePanelMock: React.FC = () => {
       const id = setInterval(() => setServing((n) => (n >= 26 ? 24 : n + 1)), 2600);
       return () => clearInterval(id);
    }, []);
-   const minutes = useCountUp(18, 'queue', 1100);
-   const angle = useCountUp(300, 'queue', 1400);
+   const minutes = 18;
+   const angle = 300;
    const upcoming = [serving + 1, serving + 2, serving + 3];
 
    return (

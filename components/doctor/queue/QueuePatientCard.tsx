@@ -43,8 +43,8 @@ export const QueuePatientCard: React.FC<QueuePatientCardProps> = ({ name, subtit
         <div className="flex-1 min-w-0 flex items-center gap-2">
           <PatientAvatar name={name} size={48} tone={AVATAR[tone]} />
           <div className="min-w-0 flex flex-col gap-1">
-            <p className={`font-display text-ds-title-20 truncate ${muted ? 'text-steel line-through' : 'text-content-primary'}`}>{name}</p>
-            {subtitle && <p className="font-display text-ds-small text-content-secondary truncate">{subtitle}</p>}
+            <p className={`font-display text-ds-title-20 break-words ${muted ? 'text-slate-700' : 'text-content-primary'}`}>{name}</p>
+            {subtitle && <p className="font-display text-ds-small text-content-secondary break-words">{subtitle}</p>}
           </div>
         </div>
         <div className="flex flex-col items-end gap-1 shrink-0">

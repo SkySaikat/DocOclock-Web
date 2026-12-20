@@ -41,6 +41,7 @@ export const DepartmentPicker: React.FC<DepartmentPickerProps> = ({
 
    return (
       <section className={`flex flex-col gap-6 ${className}`} aria-label={title}>
+         <p className="text-sm text-ink-700">Browse specialty and symptom categories. A category does not mean a doctor is currently listed or available.</p>
          <div className="flex flex-wrap items-center justify-between gap-4">
             <h2 className="font-display text-[26px] font-bold leading-tight text-ink-900 md:text-[32px]">{title}</h2>
             <div role="tablist" aria-label="Browse by" className="relative grid grid-cols-2 rounded-full border border-ink-100 bg-white p-1">
@@ -125,7 +126,7 @@ export const DepartmentPicker: React.FC<DepartmentPickerProps> = ({
                aria-expanded={showAll}
                className="mx-auto inline-flex items-center gap-2 rounded-full border border-ink-200 bg-white px-6 py-2.5 text-[15px] font-semibold text-ink-800 transition-colors hover:border-primary-300 hover:text-primary-600"
             >
-               {showAll ? 'Show fewer departments' : `Show all ${DEPARTMENTS.length} departments`}
+               {showAll ? 'Show fewer departments' : 'Browse all specialty categories'}
                <ChevronDown size={16} className={`transition-transform duration-300 ${showAll ? 'rotate-180' : ''}`} />
             </button>
          )}

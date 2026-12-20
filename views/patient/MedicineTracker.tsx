@@ -1,4 +1,5 @@
-import {groupMedicineAlerts} from '../../utils/medicineGroups';
+import {groupMedicineAlerts,medicineDaysLeft} from '../../utils/medicineGroups';
+import {clinicDate} from '../../utils/appointments';
 import React, { useState, useMemo, useEffect } from 'react';
 import { CheckCircle2, Pill, X } from 'lucide-react';
 import { DashboardButton, MaskIcon } from '../../components/dashboard';
@@ -9,6 +10,9 @@ import { MedicineAlert } from '../../types';
 
 export const MedicineTracker: React.FC = () => {
    const [refresh, setRefresh] = useState(0);
+   const [today,setToday]=useState(clinicDate());
+   const [loadError,setLoadError]=useState(false);
+   useEffect(()=>{const refresh=()=>setToday(clinicDate());const timer=setInterval(refresh,30000);window.addEventListener('focus',refresh);return ()=>{clearInterval(timer);window.removeEventListener('focus',refresh);};},[]);
    const patient = PatientStorage.get();
    const currentPatientId = patient?.id;
 
@@ -25,7 +29,7 @@ export const MedicineTracker: React.FC = () => {
    useEffect(() => {
       const loadAlerts = async () => {
          if (!currentPatientId) return;
-         setIsLoading(true);
+         setIsLoading(true);setLoadError(false);
          try {
             const alerts = await fetchMedicineAlerts(currentPatientId);
             if (alerts.length === 0) {
@@ -37,18 +41,19 @@ export const MedicineTracker: React.FC = () => {
                const doc = allDoctors.find(d => String(d.id) === String(a.doctorId));
                return {
                   ...a,
+                  daysLeft:medicineDaysLeft(a.startDate,a.durationDays,today),
                   doctorName: doc?.name || 'Your Doctor'
                };
             });
-            setEnrichedAlerts(results);
+            setEnrichedAlerts(results.filter(a=>a.daysLeft>0));
          } catch (error) {
-            console.error('Error loading medicine alerts:', error);
+            setLoadError(true);
          } finally {
             setIsLoading(false);
          }
       };
       loadAlerts();
-   }, [currentPatientId, refresh]);
+   }, [currentPatientId, refresh,today]);
 
    const toggleAlert = (id: string) => {
       const alert=enrichedAlerts.find(a=>a.id===id);
@@ -111,7 +116,7 @@ export const MedicineTracker: React.FC = () => {
                <div className="size-10 animate-spin rounded-full border-4 border-primary-100 border-t-primary-500" />
                <p className="animate-pulse text-ds-body text-content-tertiary">Syncing Pharmacy Data</p>
             </div>
-         ) : enrichedAlerts.length === 0 ? (
+         ) : loadError ? <p role="alert">Medicines could not be loaded. <button className="underline" onClick={()=>setRefresh(n=>n+1)}>Retry</button></p> : enrichedAlerts.length === 0 ? (
             <div className="flex flex-col items-center gap-3 rounded-ds-lg bg-white px-6 py-24 text-center">
                <Pill className="text-ink-300" size={56} />
                <h3 className="text-ds-title-24 text-content-primary">No Active Medicines</h3>
@@ -186,7 +191,7 @@ export const MedicineTracker: React.FC = () => {
                            const isCurrent = !med.completed && nextDose?.id === med.id && viewSlot === currentTimeInfo.index;
                            const pills = Number(med.dosage.split('+')[viewSlot]) || 0;
                            return (
-                              <li key={med.id} className="flex h-[89px] gap-2">
+                              <li key={med.id} className="flex min-h-[89px] gap-2">
                                  {/* Status rail: dashed Ghost line + 24px state dot */}
                                  <div aria-hidden="true" className="flex w-8 shrink-0 flex-col items-center gap-0.5">
                                     <span className={`h-3 w-px border-l border-dashed ${i === 0 ? 'border-transparent' : 'border-ghost'}`} />
@@ -200,9 +205,9 @@ export const MedicineTracker: React.FC = () => {
                                  {/* Medicine Track card */}
                                  <div className={`mb-2 flex min-w-0 flex-1 items-center justify-between gap-3 rounded-2xl p-4 ${isCurrent ? 'bg-primary-500 text-white' : med.completed ? 'bg-surface opacity-50' : 'bg-white shadow-ds-track'}`}>
                                     <div className="flex min-w-0 flex-col gap-2">
-                                       <p className={`truncate text-ds-title-20 ${isCurrent ? 'text-white' : 'text-content-primary'}`}>{med.medicineName}</p>{med.sourceIds?.length>1 && <p className="text-sm">Same instructions in {med.sourceIds.length} prescriptions; shown once.</p>}
-                                       <p className={`truncate text-ds-body ${isCurrent ? 'text-white' : 'text-content-secondary'}`}>
-                                          {pills} pill{pills === 1 ? '' : 's'} · {med.durationDays} days left · {med.doctorName}
+                                       <p className={`break-words text-ds-title-20 ${isCurrent ? 'text-white' : 'text-content-primary'}`}>{med.medicineName}</p>{med.sourceIds?.length>1 && <p className="text-sm">Same instructions in {med.sourceIds.length} prescriptions; shown once.</p>}
+                                       <p className={`break-words text-ds-body ${isCurrent ? 'text-white' : 'text-content-secondary'}`}>
+                                          {pills} pill{pills === 1 ? '' : 's'} · {med.daysLeft} days left · {med.doctorName}
                                        </p>
                                     </div>
                                     <div className="flex shrink-0 items-center gap-4">

@@ -378,3 +378,11 @@
 .text-content-tertiary, .text-ink-500, .text-slate-400 { color: #58615c; }
 button.bg-primary-500.text-white, button.bg-medical-500.text-white { background-color: #087448; }
 button.bg-primary-400.text-white, button.bg-medical-400.text-white { background-color: #087448; }
+
+/* Readable secondary labels, explicit inactive controls, and comfortable touch targets. */
+.text-ink-400, .text-steel, button:not(:disabled).text-content-disabled { color:#58615c; }
+.text-primary-500, .text-medical-500, .text-primary-400, .text-medical-400 { color:#087448; }
+button.text-white[class*="from-primary-"], button.text-white[class*="from-medical-"] { background-image:none; background-color:#087448; }
+button:disabled { background-image:none !important; background-color:#e2e8e4 !important; color:#59615c !important; opacity:1 !important; cursor:not-allowed; box-shadow:none !important; }
+button:disabled::before, button:disabled::after { display:none; }
+[role="dialog"] { overscroll-behavior:contain; }
