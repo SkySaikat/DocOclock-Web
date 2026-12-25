@@ -222,7 +222,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
               className="lg:w-[536px] lg:max-w-full"
             />
             {/* Figma: the card fills what the 536px Queue Status card leaves (344px at 1440). It shrinks to 240px, then wraps under Queue Status (still at most 344px wide). */}
-            <EarningCard earned={revenueTotal} total={potentialRevenueTotal} loading={isResolving} className="lg:min-w-[240px] lg:max-w-[344px] lg:flex-1" />
+            <EarningCard earned={revenueTotal} uncollected={potentialRevenueTotal} loading={isResolving} className="lg:min-w-[240px] lg:max-w-[344px] lg:flex-1" />
           </div>
         </div>
       </div>

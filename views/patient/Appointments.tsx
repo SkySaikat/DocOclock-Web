@@ -1,3 +1,4 @@
+import {SerialCheckoutButton} from '../../components/patient/SerialFeeQuote';
 import {BookingDatePicker} from '../../components/ui/BookingDatePicker';
 import {useUrlFilter} from '../../hooks/useUrlFilter';
 import {dateSearchText,displayDate} from '../../utils/date';
@@ -87,7 +88,7 @@ const useAppointmentsLogic = (onNavigate: (path: string) => void, overridePatien
       // Search Filtering (Scalability)
       if (searchQuery.trim()) {
          const query = searchQuery.toLowerCase();
-         filtered = filtered.filter(a => `${a.doctorName} ${a.hospitalName} ${dateSearchText(a.date)} ${a.serialNumber}`.toLowerCase().includes(query));
+         filtered = filtered.filter(a => `${a.doctorName} ${a.hospitalName} ${dateSearchText(a.date)} ${a.serialNumber} ${a.status}`.toLowerCase().includes(query));
       }
 
       // Hospital/Chamber Filtering (Scalability)
@@ -168,7 +169,7 @@ const RowActions: React.FC<{
    onReschedule: () => void;
 }> = ({ app, onTrack, onCancel, onReview, onReschedule }) => {
    const items: RowMenuItem[] = [];
-   if (app.status === 'waiting') {
+   if (app.status === 'waiting' && !app.paymentPending) {
       items.push({ label: 'Track Queue', onClick: onTrack });
       items.push({ label: 'Download ICS', onClick: () => downloadICS(app as Appointment) });
       items.push({ label: 'Add to Google Calendar', onClick: () => window.open(generateGoogleCalendarLink(app as Appointment), '_blank') });
@@ -199,7 +200,7 @@ const CancelModal: React.FC<{
             <div className="flex flex-col gap-2 text-center">
                <h3 id="cancel-appt-title" className="text-ds-title-24 text-content-primary">Cancel Appointment</h3>
                <p className="text-ds-body text-content-secondary">
-                  {appointment && <span className="block font-semibold">{appointment.doctorName} · {displayDate(appointment.date)} · {appointment.time} · Queue #{appointment.serialNumber}</span>}Cancel this appointment?<br />
+                  {appointment && <span className="block font-semibold">{appointment.patientName} · {appointment.doctorName} · {displayDate(appointment.date)} · {appointment.time} · Queue #{appointment.serialNumber}</span>}Cancel this appointment?<br />
                   <span className="text-[#ed7272]">This action cannot be undone.</span>
                </p>
             </div>
@@ -288,8 +289,7 @@ export const Appointments: React.FC<AppointmentsProps> = ({ onNavigate, override
    const cardGrid = (className: string) => (
                <div className={`grid grid-cols-1 gap-4 p-2 md:grid-cols-2 xl:grid-cols-3 ${className}`}>
                   {userAppointments.map(app => (
-                     <AppointmentCard
-                        key={app.id}
+                     <div key={app.id}><AppointmentCard
                         appointment={{
                            id: app.id,
                            patientName: app.patientName,
@@ -304,11 +304,11 @@ export const Appointments: React.FC<AppointmentsProps> = ({ onNavigate, override
                            fee: app.fee,
                            status: app.status
                         }}
-                        onTrack={() => onNavigate('/live-serial', app.id)}
+                        onTrack={app.paymentPending?undefined:()=>onNavigate('/live-serial',app.id)}
                         onAction={() => setCancellingAppId(app.id)}
                         onReview={() => openReview(app)}
-                        onReschedule={() => startReschedule(app)}
-                     />
+                        onReschedule={app.paymentPending?undefined:()=>startReschedule(app)}
+                     />{app.paymentPending && <div className="rounded-xl border border-amber-300 p-3"><p>Payment required — this serial is not yet confirmed.</p><SerialCheckoutButton appointmentId={app.id}/></div>}{app.noPrescription && <p className="p-3 text-sm">Completed without a prescription.</p>}</div>
                   ))}
                </div>
    );
@@ -317,7 +317,7 @@ export const Appointments: React.FC<AppointmentsProps> = ({ onNavigate, override
 
    return (
       // Figma "Appointments" 191:5570 (Patient Dashboard). Page background + gutters come from Layout.
-      <div className="flex animate-fade-in flex-col gap-6 font-display">
+      <div className="flex animate-fade-in flex-col gap-6 font-display">{new URLSearchParams(window.location.search).get('payment')==='unconfirmed' && <p role="alert" className="rounded-xl bg-amber-50 p-4">Payment is not confirmed. Check the booking status below before paying again. If your account was charged, contact support with your transaction reference.</p>}
          {/* Dashboard Header (326:15091): title + subtitle | date pill + "Add Appointment" */}
          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div className="flex flex-col gap-2">
@@ -413,7 +413,7 @@ export const Appointments: React.FC<AppointmentsProps> = ({ onNavigate, override
                               <TableCell first={i === 0}><PersonCell name={app.doctorName} /></TableCell>
                               <TableCell first={i === 0}>{formatLongDate(app.date)}</TableCell>
                               <TableCell first={i === 0}>{app.serialNumber ?? '—'}</TableCell>
-                              <TableCell first={i === 0}><StatusChip status={app.status} /></TableCell>
+                              <TableCell first={i === 0}><StatusChip status={app.status} />{app.noPrescription && <p className="text-sm">No prescription for this visit</p>}{app.paymentPending && <div><p>Payment required</p><SerialCheckoutButton appointmentId={app.id}/></div>}</TableCell>
                               <TableCell first={i === 0}>
                                  <RowActions
                                     app={app}

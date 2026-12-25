@@ -31,7 +31,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ recipientId,
   const isDash = variant === 'dashboard';
   const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
-  const { notifications, unreadCount, markAsRead, markAllAsRead, refresh } = useNotifications(recipientId);
+  const { notifications, unreadCount, loading, error, markAsRead, markAllAsRead, refresh } = useNotifications(recipientId);
 
   // Close on outside click / touch / Escape
   const closePanel = useCallback(() => setOpen(false), []);
@@ -59,8 +59,8 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ recipientId,
         {isDash ? <MaskIcon src={DS_ICONS.notification} size={20} /> : <Bell size={20} />}
         {unreadCount > 0 && (
           // Unread badge = functional (not in Figma); fixed semantic red, pinned to the glyph's top-right corner in the dashboard cell.
-          <span className={`absolute ${isDash ? 'top-[9px] right-[8px]' : 'top-1 right-1'} w-4 h-4 bg-red-500 text-white text-[9px] font-black rounded-full flex items-center justify-center shadow-sm animate-pulse motion-reduce:animate-none`}>
-            {unreadCount > 9 ? '9+' : unreadCount}
+          <span className={`absolute ${isDash ? 'top-[9px] right-[8px]' : 'top-1 right-1'} min-w-4 px-1 h-4 bg-red-700 text-white text-[9px] font-black rounded-full flex items-center justify-center shadow-sm animate-pulse motion-reduce:animate-none`}>
+            {unreadCount}
           </span>
         )}
       </button>
@@ -98,7 +98,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ recipientId,
 
           {/* List */}
           <div className="overflow-y-auto max-h-[400px]">
-            {notifications.length === 0 ? (
+            {error ? <p role="alert" className="p-4 text-red-800">{error} <button onClick={refresh} className="underline">Retry</button></p> : loading ? <p role="status" className="p-4">Loading notifications…</p> : notifications.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 text-slate-400">
                 <Bell size={32} className="mb-3 opacity-20" />
                 <p className="font-bold text-sm">You're all caught up</p>

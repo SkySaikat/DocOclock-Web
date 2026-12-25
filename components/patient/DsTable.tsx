@@ -93,7 +93,7 @@ export const PersonCell: React.FC<{ name: string }> = ({ name }) => (
 
 export const formatLongDate = (date: string) => {
   const d = new Date(date);
-  return isNaN(d.getTime()) ? date : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  return isNaN(d.getTime()) ? date : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 };
 
 interface PaginationBarProps {

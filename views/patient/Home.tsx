@@ -312,6 +312,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, onSelectDoctor, userRole
                               experience: doc.experienceYears || (doc as any).experience_years,
                               totalPatients: doc.totalPatients || (doc as any).total_patients,
                               rating: doc.rating,
+                              reviews: doc.reviewCount,
                               image: doc.imageUrl,
                            }}
                            onClick={() => onSelectDoctor?.(doc)}

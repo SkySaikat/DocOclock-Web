@@ -1,3 +1,5 @@
+import {PolicyPage,POLICY_PATHS} from './views/marketing/PolicyPage';
+import {SupportLinks} from './components/SupportLinks';
 import { SeoMetadata } from './components/SeoMetadata';
 import { AccountRecovery } from './views/patient/AccountRecovery';
 import { normalizePath, routeRedirect, roleHome, isDoctorProfilePath as matchesDoctorProfile } from './utils/routes';
@@ -230,11 +232,13 @@ const App: React.FC = () => {
     }
   }, [profile, authRole, authLoading]);
 
-  const publicPage=['/','/index.html','/patient/home','/patient/doctors','/about-us','/for-doctors','/contact-us','/hospitals','/doctor-login','/login','/forgot-password'].includes(currentPath) || matchesDoctorProfile(currentPath);
+  const publicPage=[...POLICY_PATHS,'/pilot-feedback','/','/index.html','/patient/home','/patient/doctors','/about-us','/for-doctors','/contact-us','/hospitals','/doctor-login','/login','/forgot-password'].includes(currentPath) || matchesDoctorProfile(currentPath);
   const renderView = () => {
     if ((authLoading && (!publicPage || ['/doctor-login','/admin-login','/login','/patient/home'].includes(currentPath))) || redirect) return <PageLoader />;
     if (currentPath === '/reset-password') return <AccountRecovery reset />;
     if (currentPath === '/forgot-password') return <AccountRecovery />;
+    if(POLICY_PATHS.includes(currentPath))return <PolicyPage path={currentPath}/>;
+    if(currentPath==='/pilot-feedback')return <ContactUsPage feedback/>;
     const isPatient = userRole === UserRole.PATIENT;
     const isDoctor = userRole === UserRole.DOCTOR;
     const isSuperAdmin = userRole === UserRole.SUPER_ADMIN;
@@ -317,7 +321,7 @@ const App: React.FC = () => {
             recipientId={profile?.id}
             onNavigateNotification={navigate}
           >
-            <AssistantDashboard currentPath={currentPath} />
+            <AssistantDashboard currentPath={currentPath} onNavigate={navigate} />
           </AdminLayout>
         </ProtectedRoute>
       );
@@ -470,6 +474,7 @@ const App: React.FC = () => {
       <Suspense fallback={<PageLoader />}>
         {renderView()}
       </Suspense>
+      <SupportLinks/>
       {isLoginModalOpen && (
         <LoginModal
           initialMode={loginModalMode}

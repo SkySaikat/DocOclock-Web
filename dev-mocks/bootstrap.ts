@@ -82,11 +82,6 @@ export function sessionBootstrapScript(): string {
       }
     }
 
-    // In-app logout removes the session key -> remember "guest" so a reload stays logged out.
-    Storage.prototype.removeItem = function (k) {
-      if (this === window.localStorage && CFG.keys.indexOf(k) >= 0) { try { ss.setItem(REMEMBER, 'guest'); } catch (e) {} }
-      return origRemove.apply(this, arguments);
-    };
     window.__DEVMOCK_AS__ = as;
     document.documentElement.setAttribute('data-devmock-as', as);
   } catch (e) { console.warn('[dev-mocks] session bootstrap failed', e); }

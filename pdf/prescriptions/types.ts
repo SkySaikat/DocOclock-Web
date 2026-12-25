@@ -11,6 +11,8 @@ export interface PrescriptionData {
   patientGender: string;
   date: string;
   diagnosis?: string;
+  clinicalFindings?: string;
+  testsRecommended?: string;
   medicines: {
     name: string;
     dosage: string;

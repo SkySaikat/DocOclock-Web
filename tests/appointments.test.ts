@@ -20,10 +20,10 @@ describe('queue lifecycle and time',()=>{
   expect(eta.patientsAhead).toBe(1);expect(eta.waitTimeMinutes).toBe(15);
   expect(eta.estimatedTime.getTime()).toBe(now.getTime()+15*60000);
  });
- it('includes remaining consultation and remaining break only once',()=>{
+ it('excludes the consulting patient and includes only the remaining break',()=>{
   const mine=app();const queue=[mine,app({id:'serving',serialNumber:5,status:'consulting',consultationStartTime:now.getTime()-5*60000})];
   const eta=queueEstimate({appointment:mine,queue,now,duration:15,paused:true,delayMinutes:15,delayStartedAt:new Date(now.getTime()-10*60000).toISOString()})!;
-  expect(eta.patientsAhead).toBe(1);expect(eta.waitTimeMinutes).toBe(15);
+  expect(eta.patientsAhead).toBe(0);expect(eta.waitTimeMinutes).toBe(5);
  });
  it('never presents a past start or negative wait',()=>{
   const mine=app();const eta=queueEstimate({appointment:mine,queue:[mine],now})!;

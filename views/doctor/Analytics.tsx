@@ -1,7 +1,9 @@
+import {appointmentAnalytics} from '../../utils/analytics';
 import React, { useState, useEffect, useMemo } from 'react';
 import { DS_ICONS } from '../../components/dashboard';
 import { FilterPill } from '../../components/patient/DsTable';
 import { QueueStatusCard } from '../../components/doctor/overview/QueueStatusCard';
+import { isConfirmedAppointment } from '../../utils/appointments';
 import { EarningCard } from '../../components/doctor/overview/EarningCard';
 
 import { DoctorStorage, fetchAppointments, fetchDoctorChambers } from '../../storage';
@@ -19,6 +21,7 @@ export const DoctorAnalytics: React.FC<{ onNavigate?: (path: string) => void }> 
    const [selectedHospitalId, setSelectedHospitalId] = useState<string>('all');
 
    const [isLoading, setIsLoading] = useState(true);
+   const [loadError,setLoadError]=useState(false);
 
    // 1. Fetch Data
    useEffect(() => {
@@ -35,7 +38,7 @@ export const DoctorAnalytics: React.FC<{ onNavigate?: (path: string) => void }> 
             const chambers = await fetchDoctorChambers(currentDoctorId);
             setHospitals(chambers || []);
          } catch (error) {
-            console.error('Error loading analytics data:', error);
+            setLoadError(true);
          } finally {
             setIsLoading(false);
          }
@@ -59,7 +62,7 @@ export const DoctorAnalytics: React.FC<{ onNavigate?: (path: string) => void }> 
       // Calendar periods use clinic dates, not the viewer's timezone.
       const weekStart=new Date(Date.parse(todayStr+'T00:00:00Z')-getWeekdayNumber(todayStr)*86400000).toISOString().slice(0,10);
       const start=timeFilter==='today'?todayStr:timeFilter==='week'?weekStart:timeFilter==='month'?todayStr.slice(0,7)+'-01':todayStr.slice(0,4)+'-01-01';
-      const filteredApps=hospitalFiltered.filter(a=>a.date>=start && a.date<=todayStr && a.cancelledBy!=='rescheduled');
+      const filteredApps=hospitalFiltered.filter(a=>isConfirmedAppointment(a) && a.date>=start && a.date<=todayStr && a.cancelledBy!=='rescheduled');
 
       // Trend Data Grouping (Exclude cancelled from active counts, only completed for revenue)
       const trendMap = new Map<string, { name: string, patients: number, revenue: number }>();
@@ -140,12 +143,10 @@ export const DoctorAnalytics: React.FC<{ onNavigate?: (path: string) => void }> 
          const onDay = active.filter(a => getWeekdayNumber(a.date) === d);
          return { label, value: onDay.length, done: onDay.filter(a => a.status === 'completed').length, revenue: onDay.filter(a => a.paymentStatus === 'paid').reduce((t, a) => t + (a.fee || 0), 0) };
       });
-      const hours = peakData
-         .filter(p => /^\d/.test(p.name)) // skip non-clock slots such as "Walk-in"
-         .map(p => ({ label: p.name, value: p.traffic, sortKey: hourSortKey(p.name) }))
-         .sort((a, b) => a.sortKey - b.sortKey);
-      const earned = filteredApps.filter(a => a.paymentStatus === 'paid').reduce((t, a) => t + (a.fee || 0), 0);
-      const expected = active.reduce((t, a) => t + (a.fee || 0), 0);
+      const metrics=appointmentAnalytics(filteredApps);
+      const hours=metrics.completionHours;
+      const earned=metrics.collected;
+      const uncollected=metrics.uncollected;
       const counts = {
          completed: filteredApps.filter(a => a.status === 'completed').length,
          consulting: filteredApps.filter(a => a.status === 'consulting').length,
@@ -157,16 +158,17 @@ export const DoctorAnalytics: React.FC<{ onNavigate?: (path: string) => void }> 
       return {
          trendData, statusData, peakData, filteredApps, cancellationRate, cancelledVsCompletedData,
          newPatientCount, returningPatientCount, newPatientPct, returningPatientPct,
-         monthly, weekday, hours, earned, expected, counts,
+         monthly, weekday, hours, earned, uncollected, counts, metrics,
       };
    }, [appointments, timeFilter, selectedHospitalId, currentDoctorId]);
 
-   const { cancellationRate, newPatientPct, returningPatientPct, monthly, weekday, hours, earned, expected, counts } = stats;
+   const { cancellationRate, newPatientPct, returningPatientPct, monthly, weekday, hours, earned, uncollected, counts } = stats;
    const periodLabel = TIME_OPTIONS.find(o => o.id === timeFilter)?.label ?? 'This Week';
    const scopeOptions = [{ id: 'all', label: 'All Hospitals' }, ...hospitals.map(h => ({ id: String(h.id), label: h.hospitalName }))];
    const scopeLabel = scopeOptions.find(o => o.id === String(selectedHospitalId))?.label ?? 'All Hospitals';
    const thisMonth = new Date().getMonth();
 
+   if(loadError)return <p role="alert">Analytics could not be loaded. Reload to retry or contact support.</p>;
    return (
       // Figma "Analytics" 257:10189. Page background + gutters come from Layout.
       <div className="flex animate-fade-in flex-col gap-6 font-display">
@@ -185,6 +187,7 @@ export const DoctorAnalytics: React.FC<{ onNavigate?: (path: string) => void }> 
             </div>
          </div>
 
+         {!isLoading && <div className="rounded-2xl bg-white p-4 flex flex-wrap gap-6" aria-label="Visit reconciliation"><p>Online: {stats.metrics.online}</p><p>Walk-in: {stats.metrics.walkIn}</p><p>Phone: {stats.metrics.phone}</p><p>No-show: {stats.metrics.noShow}</p><p>Expired: {stats.metrics.expired}</p><p>Average consultation: {stats.metrics.averageConsultMinutes===null?'No timed completions':`${stats.metrics.averageConsultMinutes.toFixed(1)} min`}</p></div>}
          {isLoading ? (
             <p className="py-24 text-center text-ds-body text-content-tertiary">Loading analytics...</p>
          ) : (
@@ -207,7 +210,7 @@ export const DoctorAnalytics: React.FC<{ onNavigate?: (path: string) => void }> 
                         layout="column"
                         className="!rounded-ds-lg !p-5"
                      />
-                     <Card title="Peak Hours" chip={periodLabel}>
+                     <Card title="Completed visits by hour" chip={periodLabel}>
                         <Legend items={[['bg-primary-500', 'Consultations']]} />
                         <HBars data={hours} />
                      </Card>
@@ -223,7 +226,7 @@ export const DoctorAnalytics: React.FC<{ onNavigate?: (path: string) => void }> 
                            <PatientSplit label="Old Patient" count={stats.returningPatientCount} pct={returningPatientPct} />
                         </div>
                      </Card>
-                     <EarningCard earned={earned} total={expected} chipLabel={periodLabel} className="!rounded-ds-lg" />
+                     <EarningCard earned={earned} uncollected={uncollected} chipLabel={periodLabel} className="!rounded-ds-lg" />
                   </div>
 
                   <Card title="Busiest Day" chip={periodLabel}>

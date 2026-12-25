@@ -123,7 +123,7 @@ export const useSuperAdminAnalytics = (rangeDays: AnalyticsRange = 30) => {
         const name = chamberNameById.get(a.hospital_id) || a.hospital_name || 'Unknown';
         const entry = hospitalAgg.get(name) || { appointments: 0, revenue: 0 };
         entry.appointments += 1;
-        if (a.status === 'completed') entry.revenue += (a.fee || 0);
+        if (a.payment_status === 'paid') entry.revenue += (a.fee || 0);
         hospitalAgg.set(name, entry);
       });
       const hospitalLeaderboard = Array.from(hospitalAgg.entries())

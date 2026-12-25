@@ -19,6 +19,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run test:db
+      - name: Race for the final booking place on isolated PostgreSQL
+        run: LOCAL_PG_BIN="$(pg_config --bindir)" npm run test:race
       - run: npm audit --audit-level=moderate
       - run: npm run build
         env:

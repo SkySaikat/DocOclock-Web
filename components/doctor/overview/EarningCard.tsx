@@ -2,10 +2,10 @@ import React from 'react';
 import { CardHeader } from './CardHeader';
 
 interface EarningCardProps {
-  /** Fees of today's completed appointments. */
+  /** Consultation fees recorded paid. */
   earned: number;
-  /** Fees of all of today's non-cancelled appointments (what the day is worth once everything is completed). */
-  total: number;
+  /** Unpaid consultation fees on active or completed bookings. */
+  uncollected: number;
   loading?: boolean;
   className?: string;
   chipLabel?: string;
@@ -38,7 +38,7 @@ const Row: React.FC<{ label: string; dot: string; title?: string; loading?: bool
  * Earning card (Figma 339:17560, phone 572:26195): white r24 card, pad 16, gap 24 — title + "Today" chip, then two rows
  * (Inter 12, -4 % tracking, `#515151` -> neutral-600): Earning (primary dot) and Total (`ink-300` #d9d9d9 dot). The card hugs its content.
  */
-export const EarningCard: React.FC<EarningCardProps> = ({ earned, total, loading, className = '', chipLabel }) => (
+export const EarningCard: React.FC<EarningCardProps> = ({ earned, uncollected, loading, className = '', chipLabel }) => (
   <section aria-label="Chamber fees" className={`flex flex-col gap-6 rounded-ds-lg bg-white p-4 ${className}`}>
     <CardHeader title="Chamber fees" chipTone="earning" chipLabel={chipLabel} />
     <div className="flex w-full flex-col gap-2">
@@ -46,10 +46,10 @@ export const EarningCard: React.FC<EarningCardProps> = ({ earned, total, loading
       <Row
         label="Booked fees (uncollected)"
         dot="bg-ink-300"
-        title="Fees booked today; patients pay at the chamber. Booking does not record payment."
+        title="Booked consultation fees minus recorded payments. Online serial fees are separate."
         loading={loading}
       >
-        <Taka amount={total} />
+        <Taka amount={Math.max(0,uncollected)} />
       </Row>
     </div>
   </section>

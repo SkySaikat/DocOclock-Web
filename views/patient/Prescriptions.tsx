@@ -163,11 +163,11 @@ export const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
             </div>
          </div>
 
-         {/* Meta Data Row Matching Doctor View */}
+         {/* Saved patient demographics belong to this prescription, including family patients. */}
          <div className="px-6 md:px-8 py-4 bg-white border-b border-ink-100 flex flex-wrap gap-x-8 gap-y-2 text-[10px] md:text-xs font-black uppercase tracking-widest">
-            <div className="flex items-center gap-1.5"><span className="text-medical-600">Patient:</span> <span className="text-ink-600">{patient?.name}</span></div>
+            <div className="flex items-center gap-1.5"><span className="text-medical-600">Patient:</span> <span className="text-ink-600">{rx.patientName || patient?.name}</span></div>
             <div className="flex items-center gap-1.5"><span className="text-medical-600">Date:</span> <span className="text-ink-600">{rx.displayDate}</span></div>
-            <div className="ml-auto text-medical-600">ID: <span className="text-ink-600">#{rx.id.slice(-8).toUpperCase()}</span></div>
+            <div className="flex items-center gap-1.5">Age / Sex: {rx.patientAge ?? 'Not supplied'} / {rx.patientGender || 'Not supplied'}</div><div className="ml-auto text-medical-600">ID: <span className="text-ink-600">#{rx.id.slice(-8).toUpperCase()}</span></div>
          </div>
 
          <div className="flex-1 flex flex-col md:flex-row p-6 md:p-8 overflow-hidden gap-8">

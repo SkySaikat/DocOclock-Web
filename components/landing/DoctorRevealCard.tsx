@@ -9,6 +9,7 @@ export interface DoctorRevealCardProps {
    degrees?: string;
    image?: string;
    rating?: number | string;
+   reviewCount?: number;
    /** Years of experience as supplied by the doctor. */
    experience?: number | string;
    /** Total patients treated (shown as "2.5K+"). */
@@ -34,6 +35,7 @@ export const DoctorRevealCard: React.FC<DoctorRevealCardProps> = ({
    degrees,
    image,
    rating,
+   reviewCount=0,
    experience,
    ctaLabel = 'Get an Appointment',
    onClick,
@@ -70,7 +72,7 @@ export const DoctorRevealCard: React.FC<DoctorRevealCardProps> = ({
                   <span className="relative block h-4 w-4">
                      <img src="/assets/figma/icon-star.svg" alt="" aria-hidden="true" className="absolute left-[2.45%] top-0 h-[90.45%] w-[95.1%]" />
                   </span>
-                  <span>{reviewRating ? `${reviewRating} / 5` : 'No reviews yet'}</span>
+                  <span>{reviewRating ? `${reviewRating} / 5 (${reviewCount} ${reviewCount===1?'review':'reviews'})` : 'No reviews yet'}</span>
                </div>
             </div>
 

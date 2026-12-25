@@ -1,3 +1,13 @@
+# Local preview update — 25 December 2026
+
+Run `npm run dev:mock`. The preview now stubs the app’s real Supabase Auth interface, including role-aware login/logout and `ensure_my_profile`; it does not contact Supabase. Assistant login: **01000000904 / Demo@1234** through the patient login modal’s **Clinic Assistant? Login here**. These are fictional local credentials, not a production account.
+
+`model-rpcs.ts` supplies fictional booking, queue and disabled-pricing responses for UI review. These mocks deliberately do not implement SQL/RLS and do not prove backend security or payment correctness. Use `npm run test:db` and `npm run test:race` for those local checks. Writes last only for that page instance; two tabs do not share data. Payments, real SMS/email, admin verification and external integrations are not exercised. Never deploy the mock build.
+
+The historical harness guide below describes fixtures and mechanics; any old claims that production uses browser bcrypt auth, hard-coded rewards, or synthetic public totals are obsolete. Current behavior is recorded in `docs/UPDATED-MODEL-IMPLEMENTATION-2026-12-24.md`.
+
+---
+
 # dev-mocks — backend-free preview harness
 
 Render **every doctor and patient screen** (plus the marketing pages and the four admin-tier roles) with realistic,

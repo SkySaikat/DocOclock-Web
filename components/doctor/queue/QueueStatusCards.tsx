@@ -58,7 +58,7 @@ const EndSessionButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
     {/* Figma `Ellipse 75` (55x55, layer blur 55.2): decorative and brand-independent on purpose (tokens.md §1.2). The SVG export says
         27.6px, but Figma's own render is tighter (measured peak alpha .48 vs .39), so 24px matches the reference PNG. */}
     <span aria-hidden="true" className="pointer-events-none absolute left-[120px] -top-[15px] size-[55px] rounded-full bg-[#e6dc9e] blur-[24px]" />
-    <span className="relative -mr-[14px] px-3">End session</span>
+    <span className="relative -mr-[14px] px-3">Complete visit</span>
     <span aria-hidden="true" className="relative grid size-8 place-items-center"><MaskIcon src={DS_ICONS.tick} size={12.718} /></span>
   </button>
 );
@@ -74,6 +74,7 @@ interface LiveQueueCardProps {
   consultNextLabel?: string;
   onOpenRecords: () => void;
   onPrescribe: () => void;
+  canPrescribe?: boolean;
   onConsultNext: () => void;
   onEndSession: () => void;
   className?: string;
@@ -81,7 +82,7 @@ interface LiveQueueCardProps {
 
 export const LiveQueueCard: React.FC<LiveQueueCardProps> = ({
   isArrived, name, subtitle, serialNo, startedAt, avgSessionMins,
-  consultNextDisabled, consultNextLabel = 'Consult Next', onOpenRecords, onPrescribe, onConsultNext, onEndSession, className = '',
+  consultNextDisabled, consultNextLabel = 'Consult Next', onOpenRecords, onPrescribe, onConsultNext, onEndSession, canPrescribe = true, className = '',
 }) => {
   const now = useNowMs();
   return (
@@ -120,7 +121,7 @@ export const LiveQueueCard: React.FC<LiveQueueCardProps> = ({
       </div>
       <div className="flex w-full flex-wrap items-center gap-2">
         {/* Phone (Figma 569:19676): [Prescribe & End | End session] on one row; "Consult Next" (app-only shortcut) wraps below. */}
-        <button type="button" onClick={onPrescribe} className={`${PILL_SOFT} min-w-0 flex-1 basis-0 text-primary-500 sm:min-w-[150px]`}>Prescribe &amp; End</button>
+        {canPrescribe && <button type="button" onClick={onPrescribe} className={`${PILL_SOFT} min-w-0 flex-1 basis-0 text-primary-500 sm:min-w-[150px]`}>Prescribe &amp; End</button>}
         <button type="button" onClick={onConsultNext} disabled={consultNextDisabled} className={`${PILL_SOFT} text-content-secondary max-sm:order-last max-sm:basis-full sm:min-w-[120px] sm:flex-1`}>{consultNextLabel}</button>
         <EndSessionButton onClick={onEndSession} />
       </div>

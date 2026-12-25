@@ -4,7 +4,7 @@ import { useToast } from '../ToastProvider';
 
 interface ApprovalQueueProps {
   pendingDoctors: any[];
-  onApprove: (id: string) => Promise<{ success: boolean }>;
+  onApprove: (id: string, evidence:string, agreement:string) => Promise<{ success: boolean }>;
   onReject: (id: string) => Promise<{ success: boolean }>;
 }
 
@@ -12,10 +12,15 @@ export const ApprovalQueue: React.FC<ApprovalQueueProps> = ({ pendingDoctors, on
   const { showToast } = useToast();
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
+  const [verification,setVerification]=useState<string|null>(null);
+  const [evidence,setEvidence]=useState(''),[agreement,setAgreement]=useState(''),[checked,setChecked]=useState(false),[busy,setBusy]=useState(false);
   const handleApprove = async (id: string) => {
-    const result = await onApprove(id);
+    if(!checked || evidence.trim().length<10 || agreement.trim().length<4 || busy)return;
+    setBusy(true);
+    const result = await onApprove(id,evidence.trim(),agreement.trim());
+    setBusy(false);
     if (result.success) {
-      showToast('Doctor approved successfully', 'success');
+      setVerification(null);setEvidence('');setAgreement('');setChecked(false);showToast('Verification recorded and doctor approved', 'success');
     } else {
       showToast('Failed to approve doctor', 'error');
     }
@@ -42,6 +47,7 @@ export const ApprovalQueue: React.FC<ApprovalQueueProps> = ({ pendingDoctors, on
         </div>
       </div>
 
+      {verification && <form onSubmit={e=>{e.preventDefault();void handleApprove(verification);}} className="m-4 rounded-xl border p-4 space-y-3"><h3 className="font-bold">Record verification before publishing</h3><p>Check BMDC registration against the official register, identity documents and the actual chamber. Store evidence privately; enter its reference here.</p><label className="block">Evidence / checklist reference<input required minLength={10} value={evidence} onChange={e=>setEvidence(e.target.value)} className="block w-full rounded border p-2"/></label><label className="block">Signed chamber agreement reference<input required minLength={4} value={agreement} onChange={e=>setAgreement(e.target.value)} className="block w-full rounded border p-2"/></label><label className="block"><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/> I checked current BMDC registration, matching identity and the chamber.</label><div className="flex gap-4"><button disabled={busy || !checked || evidence.trim().length<10 || agreement.trim().length<4} className="rounded bg-teal-700 px-4 py-2 text-white disabled:opacity-50">{busy?'Saving…':'Record verification and approve'}</button><button type="button" onClick={()=>setVerification(null)}>Cancel</button></div></form>}
       {pendingDoctors.length === 0 ? (
         <div className="p-12 text-center text-ink-400">
           <div className="w-16 h-16 bg-ink-50 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -90,10 +96,10 @@ export const ApprovalQueue: React.FC<ApprovalQueueProps> = ({ pendingDoctors, on
                         <X size={18} />
                       </button>
                       <button
-                        onClick={() => handleApprove(doctor.id)}
+                        onClick={() => {setVerification(doctor.id);setChecked(false);setEvidence('');setAgreement('');}}
                         className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-full shadow-lg shadow-teal-500/20 active:scale-95 transition-all flex items-center gap-2"
                       >
-                        <Check size={16} /> Approve
+                        <Check size={16} /> Verify
                       </button>
                     </div>
                   </div>

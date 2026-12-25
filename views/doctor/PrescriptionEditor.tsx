@@ -3,7 +3,7 @@ import { Trash2, Printer, Search, X, Star, Calendar, Eye, Edit3, Check, ChevronD
 import { useToast } from '../../components/ToastProvider';
 import { DashboardButton, MaskIcon } from '../../components/dashboard';
 import { DoctorPrescriptionList } from '../../components/doctor/prescriptions/DoctorPrescriptionList';
-import { DoctorStorage, savePrescriptionToSupabase, createPharmacyOrder, PracticeChamber, fetchMedicineCatalog, addMedicineToCatalog } from '../../storage';
+import { DoctorStorage, savePrescriptionToSupabase, PracticeChamber, fetchMedicineCatalog, addMedicineToCatalog } from '../../storage';
 import { Medicine, PrescriptionMedicine, Prescription } from '../../types';
 import { getActiveChamber } from '../../utils/chamber';
 import { downloadPrescriptionPDF } from '../../pdf/prescriptions';
@@ -39,7 +39,7 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
   // Data State
   const [patientName, setPatientName] = useState(initialPatient?.name || '');
   const [age, setAge] = useState(initialPatient?.age?.toString() || '');
-  const [gender, setGender] = useState(initialPatient?.gender || 'Male');
+  const [gender, setGender] = useState(initialPatient?.gender || '');
   const [complaints, setComplaints] = useState<string[]>([]);
   const [diagnosis, setDiagnosis] = useState<string>('');
   const [tests, setTests] = useState<string[]>([]);
@@ -233,6 +233,7 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
   const [savingPrescription,setSavingPrescription] = useState(false);
   // FINISH & SEND Logic (Refactored for Structured System)
   const handleFinishPrescription = async () => {
+    if (!diagnosis.trim() && selectedMeds.length===0) { showToast('Enter a diagnosis or add a medicine. For no prescription, return to the queue and explicitly end the visit without one.', 'warning'); return; }
     if (!patientName) { showToast('Patient name is required', 'warning'); setStep(0); return; }
     if (!initialPatient?.appointmentId) { showToast('No active appointment found. Please start from the queue.', 'warning'); return; }
 
@@ -247,6 +248,7 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
       doctorId: doctorId || '',
       patientId: initialPatient.id,
       hospitalId: selectedChamberId || initialPatient.hospitalId,
+      patientName,patientAge:age.trim()===''?undefined:Number(age),patientGender:gender,
       date: new Date().toISOString().split('T')[0],
       diagnosis: Array.isArray(diagnosis) ? diagnosis.join(', ') : diagnosis,
       clinicalFindings: complaints.filter(c => c.trim()).join('\n'),
@@ -280,28 +282,8 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
       // 3. Structured Persistence (Supabase)
       await savePrescriptionToSupabase({...rxRecord, completeAppointment:true});
 
-      // 4. Auto-create pharmacy order (fire and show order number)
-      let pharmacyOrderNumber = '';
-      try {
-        const diagnosisStr = Array.isArray(diagnosis) ? diagnosis.join(', ') : diagnosis || '';
-        pharmacyOrderNumber = await createPharmacyOrder(
-          rxRecord,
-          patientName,
-          initialPatient?.phone || '',
-          doctor?.name || '',
-          diagnosisStr
-        );
-      } catch (pharmErr) {
-        console.warn('Pharmacy order creation failed (non-critical):', pharmErr);
-      }
-
-      if (onSave) {
-        onSave(rxPackage);
-        const pharmMsg = pharmacyOrderNumber
-          ? `\n\nPharmacy Order ID: ${pharmacyOrderNumber}\nPatient can collect medicines at the store using this ID.`
-          : '';
-        showToast(`Prescription saved for ${patientName}.${pharmMsg.replace(/\n+/g, ' ')}`, 'success', 6000);
-      }
+      if(onSave)onSave(rxPackage);
+      showToast(`Prescription saved for ${patientName}; consultation completed.`, 'success', 6000);
     } catch (error) {
       console.error('Error saving prescription to Supabase:', error);
       showToast('Failed to save prescription to cloud. Please try again.', 'error');
@@ -340,32 +322,32 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
     });
   }, [medSearch, showMedResults, favorites, recentMedIds, catalog, categoryFilter]);
 
-  const printPdf = () => {
-    const rxData = {
-      id: `rx-${crypto.randomUUID().slice(0, 8)}`,
+  const printPdf = async () => {
+    const rxData: import('../../pdf/prescriptions').PrescriptionData = {
       date: new Date().toLocaleDateString('en-GB'),
       patientName,
       patientAge: age,
       patientGender: gender,
       doctorName: doctor?.name || '',
       doctorDegrees: doctor?.degrees || '',
-      specialty: doctor?.specialty || '',
+      doctorSpecialty: doctor?.specialty || '',
+      doctorBmdc:doctor?.bmdcNumber || '',
       hospitalName: currentTemplate.hospitalName,
       hospitalAddress: currentTemplate.address,
-      hospitalPhone: currentTemplate.phone,
+      doctorPhone:doctor?.phone || '',
       diagnosis,
-      complaints,
-      tests,
+      clinicalFindings:complaints.filter(c=>c.trim()).join('\n'),
+      testsRecommended:tests.filter(t=>t.trim()).join('\n'),
       advice,
       medicines: selectedMeds.map(m => ({
         name: m.medicine.brandName,
         dosage: `${m.morningDose}+${m.noonDose}+${m.nightDose}`,
         duration: `${m.duration} Days`,
-        instruction: m.instruction
+        instructions: m.instruction
       })),
       followUpDate: followUpDate || undefined
     };
-    downloadPrescriptionPDF(rxData as any, selectedTemplate);
+    try{await downloadPrescriptionPDF(rxData, selectedTemplate);}catch{showToast('The PDF could not be downloaded. Retry after checking the prescription details.','error');}
   };
 
   const toggleTest = (t: string) => {
@@ -391,7 +373,7 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
         {(['editor', 'preview'] as const).map(v => (
           <button key={v} role="tab" aria-selected={mobileView === v} onClick={() => setMobileView(v)}
             className={`flex h-10 flex-1 items-center justify-center gap-2 rounded-full text-ds-body transition-colors duration-ds-fast ease-ds-out ${mobileView === v ? 'bg-primary-500 text-white' : 'text-content-tertiary'}`}>
-            {v === 'editor' ? <><Edit3 size={14} /> Editor</> : <><Eye size={14} /> Preview prescription <span className={`rounded-full px-1.5 text-[10px] ${mobileView === v ? 'bg-white/20' : 'bg-primary-50 text-primary-600'}`}>{selectedMeds.length}</span></>}
+            {v === 'editor' ? <><Edit3 size={14} /> Editor</> : <><Eye size={14} /> Preview prescription <span className={`rounded-full px-1.5 text-[10px] ${mobileView === v ? 'bg-white/20' : 'bg-primary-50 text-primary-600'}`}>{selectedMeds.length} medicines</span></>}
           </button>
         ))}
       </div>
@@ -503,7 +485,7 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
                     <input className={INPUT} placeholder="Enter Age" inputMode="numeric" value={age} onChange={e => setAge(e.target.value)} />
                   </Field>
                   <Field label="Gender">
-                    <SelectBox value={gender} onChange={setGender} options={['Male', 'Female', 'Other']} />
+                    <SelectBox value={gender} onChange={setGender} options={['', 'Male', 'Female', 'Other']} />
                   </Field>
                 </div>
               </>

@@ -1,3 +1,4 @@
+import {PilotReport} from '../../components/admin/PilotReport';
 import React, { useState } from 'react';
 import { LayoutDashboard, Database, Pill, Settings, Building, Image, Palette, UserCheck } from 'lucide-react';
 import { useAuth } from '../../AuthContext';
@@ -58,7 +59,7 @@ export const SuperAdminDashboard: React.FC<{ onNavigate: (path: string) => void;
     >
       <div className="space-y-8">
         {activeTab === 'OVERVIEW' && (
-          <AnalyticsOverview stats={stats} />
+          <><AnalyticsOverview stats={stats} /><PilotReport/></>
         )}
 
         {activeTab === 'APPROVALS' && (

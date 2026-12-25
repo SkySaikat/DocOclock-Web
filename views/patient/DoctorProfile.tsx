@@ -1,3 +1,7 @@
+import {SerialFeeQuote,SerialCheckoutButton,FeeQuote} from '../../components/patient/SerialFeeQuote';
+import {PatientLanguageToggle} from '../../components/ui/PatientLanguageToggle';
+import {usePatientLanguage} from '../../hooks/usePatientLanguage';
+import {validPatientPhone} from '../../utils/booking';
 import {BookingDatePicker} from '../../components/ui/BookingDatePicker';
 import {slotHasPassed,chamberSlots} from '../../utils/booking';
 import { consultationMinutes, doctorDisplayName, queueEstimate } from '../../utils/appointments';
@@ -8,7 +12,7 @@ import { MapPin, Clock, Calendar, CalendarDays, ArrowLeft, ArrowRight, Star, Gra
 import { fetchAppointments, getCurrentSession, fetchQueueSnapshot, fetchQueueSession, bookAppointment, fetchDoctorReviews, submitDoctorReview, createNotification } from '../../storage';
 import { ChamberCard } from '../../components/ui/ChamberCard';
 import { validateBooking } from '../../utils/bookingUtils';
-import { getLocalISODate, getWeekdayNumber } from '../../utils/date';
+import { getLocalISODate, displayDate, getWeekdayNumber } from '../../utils/date';
 import {useDialogFocus} from '../../hooks/useDialogFocus';
 import { useGoogleCalendar } from '../../hooks/useGoogleCalendar';
 
@@ -92,7 +96,9 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
   const session = getCurrentSession();
   const [selectedPatientId, setSelectedPatientId] = useState<string>(session?.id || '');
   const [isAddingNew, setIsAddingNew] = useState(false);
-  const [newPatientData, setNewPatientData] = useState({ name: '', gender: 'Male' as const, relationship: 'Other' as Relationship });
+  const {t}=usePatientLanguage();
+  const [feeQuote,setFeeQuote]=useState<FeeQuote|null>(null);
+  const [newPatientData, setNewPatientData] = useState({ name: '', phone:'', gender: 'Male' as const, relationship: 'Other' as Relationship });
 
   const bookingRequestId = useRef(crypto.randomUUID());
   const [isBooking, setIsBooking] = useState(false);
@@ -159,7 +165,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
     let active=true;setAvailabilityLoading(true);setTakenSerials(new Set());setSelectedTimeSlot(null);
     import('../../storage').then(({fetchBookingAvailability})=>fetchBookingAvailability(selectedChamber.id,selectedDate))
       .then(data=>{if(active) setTakenSerials(new Set(data.takenSerials));})
-      .catch(()=>{if(active) setBookingError('Availability could not be loaded. Please retry.');})
+      .catch((error)=>{if(active) setBookingError(error instanceof Error?error.message:'Availability could not be loaded. Please retry.');})
       .finally(()=>{if(active) setAvailabilityLoading(false);});
     return ()=>{active=false;};
   }, [selectedChamber?.id, selectedDate,isBookingModalOpen]);
@@ -196,7 +202,8 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
     if (step === 1) return !!selectedChamber && !isLoadingChambers;
     if(step===2 && (checkingDuplicate || duplicateError || duplicate))return false;
     if(step === 2 && selectedChamber && Number((selectedChamber as any).consultationDurationMinutes)>0) return !availabilityLoading && !bookingError && chamberSlots(selectedChamber as any,selectedDate,bookingNow).some(s=>!s.elapsed && !takenSerials.has(s.serial)) && !!selectedTimeSlot && !slotHasPassed(selectedDate,selectedTimeSlot.time,bookingNow);
-    if (step === 3) return !isAddingNew || newPatientData.name.trim().length > 0;
+    if (step === 3) return !isAddingNew || (newPatientData.name.trim().length > 1 && validPatientPhone(newPatientData.phone));
+    if(step===4)return !!feeQuote && !checkingDuplicate && !duplicateError && !duplicate;
     return true;
   };
 
@@ -241,12 +248,13 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
           preferredSerial: selectedTimeSlot?.serial,
           chiefComplaint: chiefComplaint || undefined,
           visitType: visitType || undefined,
+          familyPhone:isAddingNew ? newPatientData.phone : undefined,
           familyMemberName: isAddingNew ? newPatientData.name.trim() : undefined,
         }
       );
 
       // Sync to patient's Google Calendar if connected (non-blocking)
-      if (newApp && calConnected) {
+      if (newApp && !newApp.paymentPending && calConnected) {
         autoSync([{
           id: newApp.id,
           patientName: isAddingNew ? newPatientData.name : session.name,
@@ -602,33 +610,34 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
       {/* BOOKING MODAL — 4-step wizard matching Figma "Get an Appointment" stepper */}
       {isBookingModalOpen && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-          <div ref={bookingDialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Book appointment" className="w-full max-w-[560px] bg-[#fdfdfd] p-0 overflow-hidden relative max-h-[90vh] overflow-y-auto rounded-[20px] shadow-[0px_-4px_24px_0px_rgba(0,0,0,0.08)] animate-fade-in-up">
-            {confirmedApp ? (
-              <div className="p-10 text-center animate-fade-in">
-                <div className="w-24 h-24 bg-emerald-50 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-8 shadow-inner">
-                  <CheckCircle size={48} />
+          <div ref={bookingDialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Book appointment" className="w-full max-w-[560px] bg-[#fdfdfd] p-0 overflow-hidden relative max-h-[92dvh] flex flex-col rounded-[20px] shadow-[0px_-4px_24px_0px_rgba(0,0,0,0.08)] animate-fade-in-up">
+            {confirmedApp?.paymentPending ? <div className="p-6 space-y-4"><h2 className="text-2xl font-bold">{t('Payment required','পেমেন্ট প্রয়োজন')}</h2><p>{t('Your place is held for up to 10 minutes. The serial is confirmed only after payment validation.','আপনার স্থান সর্বোচ্চ ১০ মিনিট ধরে রাখা হবে। পেমেন্ট যাচাইয়ের পর সিরিয়াল নিশ্চিত হবে।')}</p><SerialCheckoutButton appointmentId={confirmedApp.id} /><button className="underline" onClick={finishAndGoToAppointments}>My Appointments</button></div> : confirmedApp ? (
+              <div className="flex min-h-0 flex-col p-4 text-center animate-fade-in sm:p-6">
+                <div className="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-3 shadow-inner">
+                  <CheckCircle size={26} />
                 </div>
                 <h2 className="font-display text-3xl font-black text-ink-800 mb-2 tracking-tight">Booking Confirmed!</h2>
-                <p className="text-slate-500 mb-10 font-medium">Your appointment is scheduled with <br /><span className="text-medical-600 font-bold">{doctor.name}</span></p>
+                <p className="text-slate-600 mb-3 font-medium">Your appointment is scheduled with <br /><span className="text-medical-600 font-bold">{doctor.name}</span></p>
 
-                <div className="bg-slate-50 rounded-ds-xl p-10 mb-10 border border-slate-100 flex flex-col items-center">
+                <div className="bg-slate-50 rounded-ds-xl p-3 mb-3 border border-slate-100 flex flex-col items-center">
                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-3">Your Serial No.</p>
-                  <p className="font-stat text-7xl font-black text-ink-800 leading-none">#{confirmedApp.serialNumber ?? "-"}</p>
+                  <p className="font-stat text-5xl font-black text-ink-800 leading-none">#{confirmedApp.serialNumber ?? "-"}</p>
                 </div>
 
-                <dl className="text-left mb-6 space-y-2 text-content-secondary">
-                  <div><dt className="font-semibold">Date and chamber time</dt><dd>{confirmedApp.date} · {confirmedApp.time}</dd></div>
+                <dl className="min-h-0 overflow-y-auto text-left mb-3 space-y-2 text-sm text-content-secondary">
+                  <div><dt className="font-semibold">Date and chamber time</dt><dd>{displayDate(confirmedApp.date)} · {confirmedApp.time}</dd></div>
                   <div><dt className="font-semibold">Chamber</dt><dd>{confirmedApp.hospitalName} · {confirmedApp.chamberLocation}</dd></div>
                   <div><dt className="font-semibold">Payment</dt><dd>৳{confirmedApp.fee} payable at the chamber. No online payment has been collected.</dd></div>
                   <div><dt className="font-semibold">Queue estimate</dt><dd>{confirmationEstimate ? `${confirmationEstimate.patientsAhead} people ahead · estimated start ${confirmationEstimate.estimatedTime.toLocaleTimeString('en-BD',{timeZone:'Asia/Dhaka',hour:'numeric',minute:'2-digit'})}. Times may change.` : confirmedApp.date===getLocalISODate() ? 'Loading today’s estimate. Track Serial has the latest queue status.' : 'Live estimates become available on your appointment date.'} Open Track Serial for updates; allow 15 minutes to arrive.</dd></div>
                 </dl>
-                <p className="text-sm mb-4">Your confirmation is saved in My Appointments. Email and SMS delivery are not guaranteed.</p>
-                <Button fullWidth className="h-14 text-sm font-black uppercase tracking-widest" onClick={finishAndGoToAppointments}>View My Schedule</Button>
+                <p className="text-xs mb-3">Your confirmation is saved in My Appointments. Email and SMS delivery are not guaranteed.</p>
+                <Button fullWidth className="h-12 shrink-0 text-sm font-bold" onClick={finishAndGoToAppointments}>View My Schedule</Button>
               </div>
             ) : (
               <>
                 {/* Blue header banner — exact Figma treatment */}
-                <div className="sticky top-0 z-20 bg-medical-500 overflow-hidden py-5 px-7">
+                <div className="shrink-0 sticky top-0 z-20 bg-medical-500 overflow-hidden py-3 px-5">
+                  <PatientLanguageToggle />
                   <img src="/assets/figma/booking-vector25.svg" alt="" className="absolute -top-2 right-6 w-24 opacity-90 pointer-events-none" />
                   <img src="/assets/figma/booking-vector26.svg" alt="" className="absolute top-8 right-24 w-16 opacity-70 pointer-events-none" />
                   <div className="relative flex items-start justify-between">
@@ -661,7 +670,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                 </div>
 
                 {/* STEP BODY */}
-                <div className="p-6 sm:p-7 space-y-6 min-h-[240px]">
+                <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
                   {bookingStep === 1 && (
                     <div className="space-y-6 animate-fade-in-up">
                       <div className="space-y-2.5">
@@ -706,7 +715,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                     <div className="space-y-6 animate-fade-in-up">
                       <div className="flex items-center justify-between bg-medical-50 rounded-[8px] px-4 py-3">
                         <span className="text-[13px] font-medium text-[#171717]">{(selectedChamber as any).hospitalName}</span>
-                        <span className="text-[12px] text-[#595959]">{selectedDate}</span>
+                        <span className="text-[12px] text-[#595959]">{displayDate(selectedDate)}</span>
                       </div>
                       {(selectedChamber as any).consultationDurationMinutes > 0 ? (() => {
                         const dur = (selectedChamber as any).consultationDurationMinutes as number;
@@ -748,7 +757,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                                 );
                               })}
                             </div>
-                            {!selectedTimeSlot && <p className="text-[11px] text-[#595959]">Choose a time slot to continue. Your queue number follows slot order; cancelled places can be reused. This is an estimated time, not a guaranteed consultation start.</p>}
+                            {!selectedTimeSlot && <p className="text-[11px] text-[#595959]">Choose a time slot to continue. Your serial stays fixed; queue order follows confirmed bookings and explicit chamber priority. Cancelled capacity places can be reused. This is an estimated time, not a guaranteed consultation start.</p>}
                           </div>
                         );
                       })() : (
@@ -779,7 +788,8 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
 
                       {isAddingNew && (
                         <div className="p-5 bg-medical-50 rounded-[12px] space-y-3 animate-fade-in">
-                          <input placeholder="Full Name" value={newPatientData.name} onChange={e => setNewPatientData({ ...newPatientData, name: e.target.value })} className="w-full bg-white drop-shadow-[0px_0px_0.5px_rgba(0,0,0,0.25)] rounded-[8px] px-4 py-3 font-medium outline-none" />
+                          <input aria-label="Family patient full name" placeholder="Full Name" value={newPatientData.name} onChange={e => setNewPatientData({ ...newPatientData, name: e.target.value })} className="w-full bg-white drop-shadow-[0px_0px_0.5px_rgba(0,0,0,0.25)] rounded-[8px] px-4 py-3 font-medium outline-none" />
+<label className="block">Family patient mobile<input type="tel" value={newPatientData.phone} onChange={e=>setNewPatientData({...newPatientData,phone:e.target.value})} className="block w-full rounded-lg border p-3" /></label>
                           <div className="flex gap-2">
                             <select className="flex-1 bg-white drop-shadow-[0px_0px_0.5px_rgba(0,0,0,0.25)] rounded-[8px] px-4 py-3 font-medium outline-none" onChange={e => setNewPatientData({ ...newPatientData, gender: e.target.value as any })}>
                               <option>Male</option><option>Female</option>
@@ -802,7 +812,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                         </select>
                       </div>
                       <div className="space-y-2.5">
-                        <p className="font-sans text-[15px] text-[#171717]">Reason for visit (optional) <span className="text-[#595959] text-[12px]">(optional)</span></p>
+                        <p className="font-sans text-[15px] text-[#171717]">Reason for visit <span className="text-[#595959] text-[12px]">(optional)</span></p>
                         <textarea rows={2} placeholder="e.g. Chest pain, shortness of breath..." value={chiefComplaint} onChange={e => setChiefComplaint(e.target.value)} className="w-full px-4 py-3 bg-white drop-shadow-[0px_0px_0.5px_rgba(0,0,0,0.25)] rounded-[8px] text-sm font-medium text-[#171717] outline-none resize-none focus:ring-2 ring-medical-400/30 transition-all" />
                       </div>
                     </div>
@@ -810,16 +820,17 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
 
                   {bookingStep === 4 && selectedChamber && (
                     <div className="space-y-5 animate-fade-in-up">
-                      <p className="font-sans text-[15px] text-[#171717] mb-1">Review And Confirm</p><p className="text-sm text-ink-700">Your final serial number is assigned when the booking succeeds. A slot is your preferred time, not your serial number.</p>
+                      <p className="font-sans text-[15px] text-[#171717] mb-1">{t('Review and confirm','দেখে নিশ্চিত করুন')}</p><p className="text-sm text-ink-700">Your serial stays the same after confirmation. A capacity slot does not give queue priority.</p>
                       <div className="bg-medical-50 rounded-[16px] p-5 space-y-3.5">
                         <div className="flex justify-between items-center"><span className="text-[12px] text-[#595959]">Doctor</span><span className="font-semibold text-[#171717] text-[13px]">{doctor.name}</span></div>
                         <div className="flex justify-between items-center"><span className="text-[12px] text-[#595959]">Hospital</span><span className="font-semibold text-[#171717] text-[13px]">{(selectedChamber as any).hospitalName}</span></div>
-                        <div className="flex justify-between items-center"><span className="text-[12px] text-[#595959]">Date</span><span className="font-semibold text-[#171717] text-[13px]">{selectedDate}</span></div>
+                        <div className="flex justify-between items-center"><span className="text-[12px] text-[#595959]">Date</span><span className="font-semibold text-[#171717] text-[13px]">{displayDate(selectedDate)}</span></div>
                         <div className="flex justify-between items-center"><span className="text-[12px] text-[#595959]">Patient</span><span className="font-semibold text-[#171717] text-[13px]">{isAddingNew ? newPatientData.name || '—' : session?.name}</span></div>
                         {selectedTimeSlot && <div className="flex justify-between items-center"><span className="text-[12px] text-[#595959]">Time Slot</span><span className="font-semibold text-medical-500 text-[13px]">{selectedTimeSlot.time} · Slot {selectedTimeSlot.serial}</span></div>}
                         <div className="border-t border-medical-200 pt-3.5 flex justify-between items-center"><span className="text-[13px] font-semibold text-[#171717]">Fee payable at the chamber</span><span className="text-xl font-bold text-medical-500">৳ {(selectedChamber as any).feeNormal}</span></div>
                       </div>
 
+                      <SerialFeeQuote chamberId={selectedChamber.id} visitType={visitType} onChange={setFeeQuote} />
                       {bookingError && (
                         <div className="p-4 bg-rose-50 rounded-[12px] border border-rose-100 text-rose-600 flex items-center gap-3 animate-shake">
                           <AlertCircle size={20} className="shrink-0" />
@@ -831,12 +842,12 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                 </div>
 
                 {/* Footer — exact Figma pill buttons */}
-                <div className="flex gap-2 items-center p-4">
+                <div className="shrink-0 flex gap-2 items-center border-t bg-white p-4">
                   <button
                     onClick={() => bookingStep === 1 ? setIsBookingModalOpen(false) : setBookingStep(s => s - 1)}
                     className="bg-white hover:bg-slate-50 border border-[#eee] flex items-center justify-center rounded-full shrink-0 w-[110px] h-12 text-[15px] text-[#202020] font-medium transition-colors active:scale-[0.98]"
                   >
-                    {bookingStep === 1 ? 'Cancel' : 'Back'}
+                    {bookingStep===1?t('Cancel','বাতিল'):t('Back','পেছনে')}
                   </button>
                   <button
                     onClick={() => bookingStep === 4 ? handleConfirmBooking() : (canAdvanceFromStep(bookingStep) && setBookingStep(s => s === 3 && Number((selectedChamber as any)?.consultationDurationMinutes)>0 && !selectedTimeSlot ? 2 : s + 1))}
@@ -844,7 +855,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                     className="bg-medical-500 hover:bg-medical-600 flex-1 min-w-0 flex items-center justify-center gap-2 rounded-full h-12 text-[15px] text-white font-medium transition-all active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     {bookingStep === 4 && isBooking && <Loader2 size={16} className="animate-spin" />}
-                    {bookingStep === 4 ? (isBooking ? 'Finalizing...' : 'Confirm') : 'Continue'}
+                    {bookingStep===4?(isBooking?t('Finalizing…','নিশ্চিত হচ্ছে…'):feeQuote?.method==='pending'?t('Continue to payment','পেমেন্টে যান'):t('Confirm','নিশ্চিত করুন')):t('Continue','পরবর্তী')}
                     {bookingStep < 4 && <ChevronRight size={16} className="transition-transform group-hover:translate-x-0.5" />}
                   </button>
                 </div>

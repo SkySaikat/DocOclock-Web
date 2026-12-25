@@ -1,3 +1,5 @@
+import {usePatientLanguage} from '../../hooks/usePatientLanguage';
+import {PatientLanguageToggle} from '../../components/ui/PatientLanguageToggle';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Activity, AlarmClock, AlertCircle, ArrowRight, Building2, CalendarDays, Clock, Coffee, Hourglass, MapPin, Radio, RefreshCw, Stethoscope, Users } from 'lucide-react';
 import { MaskIcon } from '../../components/dashboard';
@@ -13,6 +15,7 @@ interface LiveSerialProps {
 
 export const LiveSerial: React.FC<LiveSerialProps> = ({ appointmentId }) => {
 
+   const {t}=usePatientLanguage();
    const session = PatientStorage.get();
    const [loadError, setLoadError] = useState<string | null>(null);
    const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -116,7 +119,7 @@ export const LiveSerial: React.FC<LiveSerialProps> = ({ appointmentId }) => {
    if (loadError) return <div role="alert" className="p-6 bg-white rounded-2xl"><p>{loadError}</p><button onClick={loadData} className="mt-4 underline">Retry</button></div>;
    if (!myApp) {
       return (
-         <div className="flex flex-col gap-6 font-display">
+         <div className="flex flex-col gap-6 font-display"><PatientLanguageToggle/>
             <LiveHeader />
             <div className="mx-auto flex max-w-md flex-col items-center gap-4 rounded-ds-xl bg-white/70 px-8 py-12 text-center shadow-ds-rise">
                <div className="grid size-16 place-items-center rounded-full bg-primary-50 text-primary-500"><Activity size={28} /></div>
@@ -171,11 +174,11 @@ export const LiveSerial: React.FC<LiveSerialProps> = ({ appointmentId }) => {
    };
 
    return (
-      <div className="flex flex-col gap-6 font-display">
+      <div className="flex flex-col gap-6 font-display"><PatientLanguageToggle/>
          <div className="flex items-end justify-between gap-4">
             <div><LiveHeader /><p className="text-sm text-content-secondary">Last updated: {lastUpdated ? fmtTime(lastUpdated) : '—'} · Estimates may change</p></div>
             <button onClick={() => loadData()} className="inline-flex shrink-0 items-center gap-2 rounded-full border border-ink-100 bg-white px-4 py-2 text-ds-body text-content-secondary transition-colors duration-300 ease-ds-out hover:text-primary-500">
-               <RefreshCw size={14} /> Refresh
+               <RefreshCw size={14} /> {t('Refresh','হালনাগাদ')}
             </button>
          </div>
 
@@ -193,13 +196,13 @@ export const LiveSerial: React.FC<LiveSerialProps> = ({ appointmentId }) => {
          <div className="grid gap-4 sm:grid-cols-3">
             <section aria-label="My serial" className="relative flex flex-col justify-between gap-3 overflow-hidden rounded-ds-xl bg-gradient-to-br from-primary-500 to-primary-700 p-6 text-white shadow-ds-rise">
                <span aria-hidden="true" className="absolute -right-8 -top-8 size-32 rounded-full bg-white/10" />
-               <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-white/80">My Serial</p>
+               <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-white/80">{t('My Serial','আমার সিরিয়াল')}</p>
                <p className="font-display text-[64px] font-extrabold leading-none tracking-tight">{serialLabel}</p>
-               <p className="text-[14px] text-white/85">Expected start · {startLabel}</p>
+               <p className="text-[14px] text-white/85">{t('Expected start','আনুমানিক শুরু')} · {startLabel}</p>
             </section>
             <section aria-label="Estimated wait" className="flex flex-col justify-between gap-3 rounded-ds-xl bg-white p-6 shadow-ds-rise outline outline-1 -outline-offset-1 outline-ink-100">
                <div className="flex items-center justify-between">
-                  <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-content-tertiary">Estimated Wait</p>
+                  <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-content-tertiary">{t('Estimated Wait','আনুমানিক অপেক্ষা')}</p>
                   <span className="grid size-9 place-items-center rounded-full bg-primary-50 text-primary-600"><Hourglass size={16} /></span>
                </div>
                <p className="font-display text-[44px] font-extrabold leading-none text-content-primary">{waitLabel}</p>
@@ -207,7 +210,7 @@ export const LiveSerial: React.FC<LiveSerialProps> = ({ appointmentId }) => {
             </section>
             <section aria-label="People ahead" className="flex flex-col justify-between gap-3 rounded-ds-xl bg-white p-6 shadow-ds-rise outline outline-1 -outline-offset-1 outline-ink-100">
                <div className="flex items-center justify-between">
-                  <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-content-tertiary">People Ahead</p>
+                  <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-content-tertiary">{t('People Ahead','আপনার আগে অপেক্ষমাণ')}</p>
                   <span className="grid size-9 place-items-center rounded-full bg-primary-50 text-primary-600"><Users size={16} /></span>
                </div>
                <p className="font-display text-[44px] font-extrabold leading-none text-content-primary">{isMyTurn ? 0 : stats.patientsAhead}</p>

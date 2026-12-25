@@ -18,7 +18,8 @@ export const useNotifications = (recipientId: string | undefined) => {
   const [unreadCount, setUnreadCount] = useState(0);
   const recipientRef=useRef(recipientId);recipientRef.current=recipientId;
   const requestRef=useRef(0);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error,setError]=useState('');
 
   const fetchNotifications = useCallback(async () => {
     if (!recipientId) return;
@@ -28,10 +29,12 @@ export const useNotifications = (recipientId: string | undefined) => {
         supabase.from('notifications').select('*').eq('recipient_id',recipientId).order('created_at',{ascending:false}).limit(50),
         supabase.from('notifications').select('id',{count:'exact',head:true}).eq('recipient_id',recipientId).eq('is_read',false)
       ]);
-      if(rows.error || countResult.error || recipientRef.current!==recipientId || request!==requestRef.current)return;
+      if(recipientRef.current!==recipientId || request!==requestRef.current)return;
+      if(rows.error || countResult.error)throw new Error('Notification request failed');
+      setError('');
       setNotifications(rows.data || []);setUnreadCount(countResult.count || 0);
     } catch {
-      // Silently fail
+      if(recipientRef.current===recipientId)setError('Notifications could not load. Retry to see current unread counts.');
     }
   }, [recipientId]);
 
@@ -43,6 +46,7 @@ export const useNotifications = (recipientId: string | undefined) => {
       const {error} = await supabase.from('notifications').update({ is_read: true }).eq('id', id);
       if(error) throw error;
     } catch {
+      setError('Read status was not saved. Retry.');
       // Revert optimistic update on failure
       setNotifications(prev => prev.map(n => n.id === id ? { ...n, is_read: false } : n));
       setUnreadCount(prev => prev + 1);
@@ -57,6 +61,7 @@ export const useNotifications = (recipientId: string | undefined) => {
       const {error} = await supabase.from('notifications').update({ is_read: true }).eq('recipient_id', recipientId).eq('is_read', false);
       if(error) throw error;
     } catch {
+      setError('Mark all as read failed. Retry.');
       fetchNotifications();
     }
   }, [recipientId, fetchNotifications]);
@@ -80,5 +85,5 @@ export const useNotifications = (recipientId: string | undefined) => {
     return ()=>{clearInterval(interval);void supabase.removeChannel(channel);window.removeEventListener('dococlock-data-changed',refresh);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};
   },[recipientId,fetchNotifications]);
 
-  return { notifications, unreadCount, loading, markAsRead, markAllAsRead, refresh: fetchNotifications };
+  return { notifications, unreadCount, loading, error, markAsRead, markAllAsRead, refresh: fetchNotifications };
 };

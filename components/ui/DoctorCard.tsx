@@ -47,6 +47,7 @@ export const DoctorCard: React.FC<DoctorCardProps> = ({
                 degrees={doctor.degrees}
                 image={doctor.image}
                 rating={doctor.rating}
+                reviewCount={doctor.reviews}
                 experience={doctor.experience}
                 totalPatients={doctor.totalPatients}
                 ctaLabel={ctaLabel}

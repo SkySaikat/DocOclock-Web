@@ -157,7 +157,7 @@ export const DoctorSearchView: React.FC<DoctorSearchViewProps> = ({
 
             <div className="flex items-center justify-between gap-3">
                 <p className="text-ds-paragraph text-content-primary" aria-live="polite">
-                    {isLoading ? 'Finding doctors...' : directoryError ? 'Directory unavailable' : `Showing ${from}-${to} of ${sorted.length} results`}
+                    {isLoading ? 'Finding doctors...' : directoryError ? 'Directory unavailable' : sorted.length===1 ? '1 doctor found' : `${sorted.length} doctors found · Showing ${from}-${to}`}
                 </p>
                 <div ref={sortMenu.ref} className="relative">
                     <button type="button" aria-haspopup="menu" aria-expanded={sortMenu.open} onClick={() => sortMenu.setOpen(o => !o)} className="flex h-12 items-center gap-6 rounded-full border border-ink-100 px-3 text-ds-paragraph text-content-primary">
@@ -186,6 +186,7 @@ export const DoctorSearchView: React.FC<DoctorSearchViewProps> = ({
                                 experience: doc.experienceYears || (doc as any).experience_years,
                                 totalPatients: doc.totalPatients || (doc as any).total_patients,
                                 rating: doc.rating,
+                              reviews: doc.reviewCount,
                                 image: doc.imageUrl,
                             }}
                             onClick={() => onSelectDoctor(doc)}

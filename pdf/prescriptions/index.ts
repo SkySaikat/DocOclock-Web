@@ -22,6 +22,19 @@ export { generateClassicPDF } from './classicPDF';
 export { generateModernPDF } from './modernPDF';
 export { generateMinimalPDF } from './minimalPDF';
 
+/** Preserve all clinical text on a wrapped continuation sheet when the record needs one. */
+function appendClinicalNotes(doc:ReturnType<typeof generateModernPDF>,data:PrescriptionData){
+ if(!data.clinicalFindings && !data.testsRecommended && (data.advice?.length || 0)<250 && (data.diagnosis?.length || 0)<100)return;
+ doc.addPage();let y=20;const width=doc.internal.pageSize.getWidth(),height=doc.internal.pageSize.getHeight();
+ doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(30,41,59);doc.text('Clinical record — continued',15,y);y+=9;
+ doc.setFontSize(9);doc.text(`${data.patientName} · ${data.date}`,15,y);y+=12;
+ for(const [title,value] of [['Diagnosis',data.diagnosis],['Clinical findings',data.clinicalFindings],['Tests recommended',data.testsRecommended],['Advice',data.advice]]){
+  if(!value)continue;if(y>height-30){doc.addPage();y=20;}
+  doc.setFont('helvetica','bold');doc.text(title,15,y);y+=6;doc.setFont('helvetica','normal');
+  for(const line of doc.splitTextToSize(value,width-30)){if(y>height-20){doc.addPage();y=20;}doc.text(line,15,y);y+=5;}y+=6;
+ }
+}
+
 /**
  * Generate and download a prescription PDF.
  * 
@@ -50,6 +63,7 @@ export async function downloadPrescriptionPDF(
       doc = generateModernPDF(data);
   }
 
+  appendClinicalNotes(doc,data);
   const safeName = filename || `Rx_${data.patientName.replace(/\s+/g, '_')}_${data.date.replace(/\//g, '-')}`;
   await doc.save(`${safeName.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`, { returnPromise: true });
 }
@@ -77,6 +91,7 @@ export function getPrescriptionPDFBlob(
       doc = generateModernPDF(data);
   }
 
+  appendClinicalNotes(doc,data);
   return doc.output('blob');
 }
 
@@ -103,5 +118,6 @@ export function getPrescriptionPDFDataUrl(
       doc = generateModernPDF(data);
   }
 
+  appendClinicalNotes(doc,data);
   return doc.output('datauristring');
 }

@@ -9,11 +9,11 @@ import type { StatusOption } from '../../dashboard';
 export const SEGMENT_COUNT = 25;
 
 /** "09:00 PM" (Figma clock, 2-digit hour). */
-export const formatClock = (d: Date): string => d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+export const formatClock = (d: Date): string => d.toLocaleTimeString('en-US', {timeZone:'Asia/Dhaka', hour: 'numeric', minute: '2-digit' });
 
 /** "10:30 am" (Figma "Started" value); an em dash when the time is unknown. */
 export const formatStarted = (ms?: number | null): string =>
-  ms ? new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase() : '—';
+  ms ? new Date(ms).toLocaleTimeString('en-US', {timeZone:'Asia/Dhaka', hour: 'numeric', minute: '2-digit' }) : '—';
 
 /** "12 mins" (Figma "Elapsed" / "Session" values). */
 export const formatMins = (n: number): string => `${n} min${n === 1 ? '' : 's'}`;
@@ -59,7 +59,7 @@ export const toneOf = (status: AppointmentStatus): CardTone => (status === 'late
 
 /** Chip label. `waiting` reads "Arrived" (Figma: the patient is in the queue). */
 export const statusLabelOf = (status: AppointmentStatus): string =>
-  ({ waiting: 'Arrived', consulting: 'Consulting', completed: 'Completed', cancelled: 'Cancelled', late: 'Late' } as Record<AppointmentStatus, string>)[status];
+  ({ waiting: 'Waiting', consulting: 'In consultation', completed: 'Completed', cancelled: 'Cancelled', late: 'Late', expired: 'Expired', no_show: 'No-show' } as Record<AppointmentStatus, string>)[status];
 
 /** A reserved slot that has not been assigned to a patient yet (real or virtual). */
 export const isOpenReservedSlot = (a: Appointment): boolean => !!a.isReserved && a.patientId === 'RESERVED';
@@ -79,28 +79,30 @@ export function buildStatusOptions(app: Appointment): { options: StatusOption[];
   switch (app.status) {
     case 'waiting':
       return {
-        value: 'waiting',
+        value: app.arrivalTime ? 'arrived' : 'waiting',
         options: [
-          { id: 'consulting', title: 'Consulting', description: 'Start the consultation now' },
+          { id: 'consulting', title: 'In consultation', description: 'Start the consultation now' },
           { id: 'late', title: 'Late', description: "Patient hasn't arrived" },
-          { id: 'waiting', title: 'Arrived', description: 'Patient has arrived' },
-          { id: 'cancelled', title: 'Cancelled', description: 'Patient has cancelled' },
+          { id: 'arrived', title: 'Arrived', description: 'Patient has arrived' },
+          { id: 'cancelled', title: 'Cancelled', description: 'Cancel this booking' },
+          { id: 'no_show', title: 'No-show', description: 'Patient missed the visit; the fee or free booking is consumed' },
         ],
       };
     case 'late':
       return {
         value: 'late',
         options: [
-          { id: 'consulting', title: 'Consulting', description: 'Start the consultation now' },
+          { id: 'consulting', title: 'In consultation', description: 'Start the consultation now' },
           { id: 'late', title: 'Late', description: "Patient hasn't arrived" },
-          { id: 'cancelled', title: 'Cancelled', description: 'Patient has cancelled' },
+          { id: 'cancelled', title: 'Cancelled', description: 'Cancel this booking' },
+          { id: 'no_show', title: 'No-show', description: 'Patient missed the visit; the fee or free booking is consumed' },
         ],
       };
     case 'consulting':
       return {
         value: 'consulting',
         options: [
-          { id: 'consulting', title: 'Consulting', description: 'Patient is with the doctor' },
+          { id: 'consulting', title: 'In consultation', description: 'Patient is with the doctor' },
           { id: 'completed', title: 'Completed', description: 'Consultation finished' },
         ],
       };

@@ -1,3 +1,5 @@
+import {SessionActions} from '../../components/doctor/queue/SessionActions';
+import {displayDate} from '../../utils/date';
 import {queueOrder,appointmentsForSession} from '../../utils/appointments';
 import {supabase} from '../../supabase';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -34,10 +36,12 @@ interface SerialManagerProps {
    onNavigate: (path: string) => void;
    onStartPrescription: (patient: { id: string; name: string; phone: string; gender: string; appointmentId: string; hospitalId: string }) => void;
    overrideDoctorId?: string;
+   overrideDoctorName?: string;
 }
 
-export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStartPrescription, overrideDoctorId }) => {
-   const doctor = DoctorStorage.get();
+export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStartPrescription, overrideDoctorId, overrideDoctorName }) => {
+   const storedDoctor = DoctorStorage.get();
+   const doctor = overrideDoctorId ? {id:overrideDoctorId,name:overrideDoctorName || 'Doctor'} : storedDoctor;
    const { autoSync, syncDelay } = useGoogleCalendar();
    // window.alert is avoided on Capacitor (CLAUDE.md): the two "mark yourself as Arrived" prompts use the design-system toast instead.
    const { showToast } = useToast();
@@ -303,48 +307,13 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
       // Calculate max serial for the day
       const maxPublic = activeChamber?.dailyBookingLimit || 30;
 
-      // Inject virtual reserved slots if they don't exist as appointments
-      const existingSerials = new Set(list.map(a => Number(a.serialNumber)));
-      for (let i = 1; i <= reservedSlotsCount; i++) {
-         const serial = i;
-         if (!existingSerials.has(Number(serial))) {
-            // Create a virtual reserved slot object
-            list.push({
-               id: `virtual-reserved-${serial}`,
-               serialNumber: serial,
-               status: 'waiting',
-               isReserved: true,
-               patientName: 'Reserved Slot',
-               patientPhone: 'N/A',
-               patientId: 'RESERVED',
-               doctorId: currentDoctorId!,
-               doctorName: doctor?.name || '',
-               hospitalId: activeHospitalId!,
-               hospitalName: activeChamber?.hospitalName || '',
-               chamberName: activeChamber?.hospitalName || '',
-               chamberLocation: activeChamber?.address || '',
-               date: today,
-               time: 'Reserved',
-               fee: activeChamber?.feeNormal || 0,
-               isVisibleToPatient: true,
-               category: 'normal',
-               hasPrescription: false,
-               cancelledAt: null,
-               completedAt: null,
-               arrivalTime: null,
-               consultationStartTime: null,
-               consultationEndTime: null
-            });
-         }
-      }
-
       const consulting = list.filter(a => a.status === 'consulting');
-      const waitingAll = list.filter(a => a.status === 'waiting').sort(queueOrder);
+      const waitingAll = list.filter(a => ['waiting','late'].includes(a.status) && !a.isReserved).sort(queueOrder);
       const late = list.filter(a => a.status === 'late').sort(queueOrder);
-      const finished = list.filter(a => a.status === 'completed' || a.status === 'cancelled')
+      const finished = list.filter(a => ['completed','cancelled','expired','no_show'].includes(a.status))
          .sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
 
-      return [...consulting, ...waitingAll, ...late, ...finished];
+      return [...consulting, ...waitingAll, ...finished];
    }, [filteredAppointments, reservedSlotsCount, activeChamber, currentDoctorId, doctor?.name, today, activeHospitalId]);
 
    const sortedAppointments = useMemo(() => {
@@ -438,13 +407,14 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
             return;
          }
 
-         const {error}=await supabase.rpc('transition_appointment',{p_id:appId,p_status:newStatus});
+         if(newStatus==='no_show' && !window.confirm(`Mark ${app.patientName} · ${doctor?.name} · ${displayDate(app.date)} · Serial #${app.serialNumber} as a no-show? Any serial fee or free allowance is consumed.`))return;
+         if(newStatus==='cancelled' && !window.confirm(`Cancel ${app.patientName} · ${doctor?.name} · ${displayDate(app.date)} · Serial #${app.serialNumber}?`))return;
+         const {error}=newStatus==='cancelled'?await supabase.rpc('cancel_appointment',{p_id:appId}):await supabase.rpc('transition_appointment',{p_id:appId,p_status:newStatus});
          if(error) throw error;
 
          setTimeout(() => setRefreshCount(prev => prev + 1), 500);
       } catch (error) {
-         showToast('Queue update failed. Please refresh and retry.','error');
-         throw error;
+         showToast(error instanceof Error ? error.message : (error as {message?:string})?.message || 'Queue update failed. Please refresh and retry.','error');
       }
    };
 
@@ -454,6 +424,7 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
          return;
       }
 
+      if(currentApp){setShowCompleteConfirm(true);return;}
       try {
          if (queueSessionStatus === 'NOT_STARTED') {
             if (doctor && activeChamber) {
@@ -476,7 +447,7 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
 
          // Prioritize Waitlist over Late list
          const nextWaiting = filteredAppointments
-            .filter(a => a.status === 'waiting' && !a.isReserved)
+            .filter(a => ['waiting','late'].includes(a.status) && !a.isReserved)
             .sort(queueOrder)[0];
 
          if (nextWaiting) {
@@ -531,7 +502,9 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
          case 'late':
          case 'push-late': updateAppStatus(app.id, 'late'); break;
          case 'cancelled': updateAppStatus(app.id, 'cancelled'); break;
-         case 'completed': updateAppStatus(app.id, 'completed'); break;
+         case 'no_show': updateAppStatus(app.id,'no_show'); break;
+         case 'completed': setShowCompleteConfirm(true); break;
+         case 'arrived': void supabase.from('appointments').update({arrival_time:new Date().toISOString()}).eq('id',app.id).then(({error})=>{if(error)showToast('Arrival could not be saved. Retry.','error');else setRefreshCount(n=>n+1);}); break;
          case 'assign': openAssignFor(app.id); break;
          case 'release': releaseReservedSlot(app); break;
          default: break;
@@ -570,7 +543,7 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
       {/* The page content fades in (animate-fade-in creates a stacking context), the overlays below sit outside it so their z-[200]
           stays above the sticky navbar. */}
       <div className="flex flex-col gap-6 animate-fade-in">
-         {onNavigate && <DoctorTabBar currentPath="/doctor/serial-manager" onNavigate={onNavigate} />}
+         {onNavigate && !overrideDoctorId && <DoctorTabBar currentPath="/doctor/serial-manager" onNavigate={onNavigate} />}
 
          <QueueHeader onUpdateStatus={() => setShowStatusModal(true)} />
 
@@ -601,6 +574,7 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
                      startedAt={currentApp.consultationStartTime}
                      avgSessionMins={avgSessionMins}
                      onOpenRecords={() => setSelectedAppId(currentApp.id)}
+                     canPrescribe={!overrideDoctorId}
                      onPrescribe={handlePrescribeCurrent}
                      onConsultNext={handleNextPatient}
                      onEndSession={() => setShowCompleteConfirm(true)}
@@ -645,7 +619,7 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
                   subtitle={app.isReserved ? 'Restricted Action' : app.patientPhone}
                   serialNo={app.serialNumber}
                   tone={toneOf(app.status)}
-                  statusLabel={isOpenReservedSlot(app) && app.status === 'waiting' ? 'Reserved' : statusLabelOf(app.status)}
+                  statusLabel={isOpenReservedSlot(app) && app.status === 'waiting' ? 'Reserved' : app.status==='waiting' && app.arrivalTime ? 'Arrived' : statusLabelOf(app.status)}
                   onStatusClick={buildStatusOptions(app).options.length > 0 ? () => setStatusSheetAppId(app.id) : undefined}
                   onOpen={() => setSelectedAppId(app.id)}
                   phone={!app.isReserved && app.patientPhone && app.patientPhone !== 'N/A' ? app.patientPhone : undefined}
@@ -675,11 +649,20 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
             />
          )}
 
+         {activeHospitalId && <SessionActions chamberId={activeHospitalId} date={today} doctorName={doctor?.name || 'Doctor'} appointments={filteredAppointments} onChanged={()=>setRefreshCount(n=>n+1)}/>}
          {showCompleteConfirm && currentApp && (
             <ConfirmCompleteModal
+               title={currentApp.hasPrescription ? 'Complete this consultation?' : 'Complete without a prescription?'}
+               description={`${currentApp.patientName} · ${doctor?.name} · ${displayDate(today)} · Serial #${currentApp.serialNumber}. ${currentApp.hasPrescription ? 'Mark this visit completed.' : 'The history will explicitly record no prescription for this visit.'}`}
+               confirmLabel={overrideDoctorId && !currentApp.hasPrescription ? 'Doctor confirmation required' : 'Confirm completion'}
                onCancel={() => setShowCompleteConfirm(false)}
                onConfirm={async () => {
-                  await updateAppStatus(currentApp.id, 'completed');
+                  if(!currentApp.hasPrescription){
+                    if(overrideDoctorId){showToast('The doctor must confirm a visit without a prescription.','warning');return;}
+                    const {error}=await supabase.rpc('complete_without_prescription',{p_id:currentApp.id,p_confirm:true});
+                    if(error){showToast(error.message,'error');return;}
+                    setRefreshCount(n=>n+1);
+                  } else await updateAppStatus(currentApp.id, 'completed');
                   setShowCompleteConfirm(false);
                }}
             />
@@ -736,7 +719,7 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
                         <section className="space-y-4">
                            <h3 className="border-b border-ink-100 pb-2 font-display text-ds-body text-content-secondary">Medical History</h3>
                            <div className="flex min-h-[150px] items-center justify-center rounded-ds-lg bg-page p-6 text-center font-display text-ds-body italic text-content-tertiary">
-                              No previous prescriptions found in system.
+                              {selectedApp.noPrescription ? 'Completed without a prescription.' : 'Use the patient’s prescription history for verified medical records.'}
                            </div>
                         </section>
                         <section className="space-y-4">
@@ -758,7 +741,7 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
                                     icon={<CheckCircle size={18} />}
                                     className="w-full"
                                     onClick={() => {
-                                       updateAppStatus(selectedApp.id, 'completed');
+                                       setShowCompleteConfirm(true);
                                        setSelectedAppId(null);
                                     }}
                                  >
@@ -816,7 +799,7 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
                                  </div>
                               )}
 
-                              <DashboardButton
+                              {!overrideDoctorId && <DashboardButton
                                  variant="gradient"
                                  icon={<FileText size={18} />}
                                  className="w-full"
@@ -830,7 +813,8 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
                                        id: selectedApp.patientId,
                                        name: selectedApp.patientName,
                                        phone: selectedApp.patientPhone,
-                                       gender: 'Male',
+                                       gender: selectedApp.patientGender || '',
+                                       age: selectedApp.patientAge,
                                        appointmentId: selectedApp.id,
                                        hospitalId: selectedApp.hospitalId
                                     });
@@ -839,7 +823,7 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
                                  }}
                               >
                                  {selectedApp.isReserved ? 'Assign Patient' : 'Open Prescription'}
-                              </DashboardButton>
+                              </DashboardButton>}
                            </div>
                         </section>
                      </div>

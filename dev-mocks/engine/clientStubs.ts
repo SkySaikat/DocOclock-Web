@@ -6,6 +6,10 @@
  *   registerFunction('my-edge-fn', (body) => ({ data: ..., error: null }))
  */
 import { table } from './db';
+import {IDENTITIES} from '../identities';
+export let mockProfileId:string|null=IDENTITIES[(window as any).__DEVMOCK_AS__]?.session.id || null;
+const profile=()=>table('profiles').find(p=>p.id===mockProfileId);
+const session=()=>profile()?{access_token:'mock-local-only',refresh_token:'mock-local-only',user:{id:mockProfileId,email:profile()?.email}}:null;
 
 export interface RpcResult { data: any; error: { message: string; code: string; details: string | null; hint: string | null } | null }
 export type RpcHandler = (args: Record<string, any>) => RpcResult | Promise<RpcResult>;
@@ -82,17 +86,27 @@ export const functions = {
 // auth  (the app uses its own bcrypt auth; auth.uid() is always null there too)
 // ─────────────────────────────────────────────────────────────────────────────
 const noSession = { data: { session: null, user: null }, error: null };
+const authListeners=new Set<(event:string)=>void>();
 export const auth = {
-  async getSession() { return { data: { session: null }, error: null }; },
-  async getUser() { return { data: { user: null }, error: null }; },
-  onAuthStateChange(_cb?: any) { return { data: { subscription: { unsubscribe() { /* noop */ } } } }; },
-  async signInWithPassword() { return { ...noSession, error: { message: 'Supabase Auth is not used by this app (mock)', status: 400 } }; },
-  async signInWithOAuth() { return { data: { provider: null, url: null }, error: null }; },
-  async signUp() { return noSession; },
-  async signOut() { return { error: null }; },
-  async refreshSession() { return noSession; },
-  async setSession() { return noSession; },
+ async getSession(){return {data:{session:session()},error:null};},
+ async getUser(){return {data:{user:session()?.user || null},error:null};},
+ onAuthStateChange(cb:(event:string)=>void){authListeners.add(cb);return {data:{subscription:{unsubscribe(){authListeners.delete(cb);}}}};},
+ async setSession(_session:any){authListeners.forEach(cb=>cb('SIGNED_IN'));return {data:{session:session()},error:null};},
+ async signOut(){mockProfileId=null;sessionStorage.setItem('devmock:as','guest');authListeners.forEach(cb=>cb('SIGNED_OUT'));return {error:null};},
+ async updateUser(_data:any){return {data:{user:session()?.user},error:null};},
+ async verifyOtp(_data:any){return {data:{user:session()?.user},error:null};},
+ async signInWithOAuth(){return {data:{provider:null,url:null},error:{message:'Unavailable in local preview'}};},
+ async signUp(){return noSession;},
+ async refreshSession(){return {data:{session:session()},error:null};}
 };
+registerRpc('ensure_my_profile',()=>ok(profile() || null));
+registerFunction('auth-bridge',body=>{
+ if(body?.action!=='login')return {data:{error:'Use the fictional login accounts in the local preview'},error:null};
+ const user=table('profiles').find(p=>p.role===body.role && [p.email,p.phone,p.bmdc_number].some(v=>v && String(v).toLowerCase()===String(body.identifier).toLowerCase()));
+ if(!user || body.password!=='Demo@1234')return {data:{error:'Use a fictional preview account and Demo@1234'},error:null};
+ mockProfileId=user.id;const identity=Object.entries(IDENTITIES).find(([,v])=>v.session.id===user.id);if(identity)sessionStorage.setItem('devmock:as',identity[0]);
+ return {data:{session:session()},error:null};
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // storage  (uploads are kept as blob: URLs for the lifetime of the page)

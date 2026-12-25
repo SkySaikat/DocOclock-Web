@@ -1,10 +1,11 @@
+import {support} from '../../config/publicSupport';
 import React, { useState } from 'react';
 import { Mail, Phone, MapPin, Send, Check, Loader2 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { SectionEyebrowHeader } from '../../components/ui/SectionEyebrowHeader';
 import { supabase } from '../../supabase';
 
-export const ContactUsPage: React.FC = () => {
+export const ContactUsPage: React.FC<{feedback?:boolean}> = ({feedback=false}) => {
   const [form, setForm] = useState({ name: '', email: '', message: '' });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSent, setIsSent] = useState(false);
@@ -14,7 +15,7 @@ export const ContactUsPage: React.FC = () => {
     e.preventDefault();
     setIsSubmitting(true);
     setError(null);
-    const { error: insertError } = await supabase.functions.invoke('auth-bridge', {body:{action:'contact', ...form}});
+    const { error: insertError } = await supabase.functions.invoke('auth-bridge', {body:{action:'contact', ...form,message:(feedback?'[Pilot feedback] ':'')+form.message}});
     setIsSubmitting(false);
     if (insertError) {
       setError('Could not send your message right now. Please try again shortly.');
@@ -25,7 +26,8 @@ export const ContactUsPage: React.FC = () => {
   };
 
   const info = [
-    { icon: Mail, label: 'Email', value: 'support@dococlock.com' },
+    ...(support.email?[{ icon: Mail, label: 'Email', value: support.email }]:[]),
+    ...(support.phone?[{icon:Phone,label:'Phone',value:support.phone}]:[]),
     { icon: MapPin, label: 'Office', value: 'Dhaka, Bangladesh' },
   ];
 
@@ -33,9 +35,9 @@ export const ContactUsPage: React.FC = () => {
     <div className="min-h-screen bg-white font-sans text-ink-800 pb-24">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="pt-12 pb-14 flex flex-col items-center text-center gap-6">
-          <SectionEyebrowHeader eyebrow="Get in Touch" title="Contact us" center />
+          <SectionEyebrowHeader eyebrow="Get in Touch" title={feedback?'Pilot feedback':'Contact us'} center />
           <p className="text-ink-500 text-base max-w-xl leading-relaxed">
-            Questions about booking, your account, or partnering with Dococlock? Send us a message and we'll get back to you.
+            Tell us about booking, queue tracking or your experience with the pilot. Do not include medical records or sensitive health details.
           </p>
         </div>
 

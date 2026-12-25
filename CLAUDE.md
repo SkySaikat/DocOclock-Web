@@ -15,10 +15,10 @@ For Android: `npm run build && npx cap sync android`
 
 ## Architecture Overview
 
-### Auth & Session (NOT Supabase JWT)
-The app uses **custom bcrypt auth** — `auth.uid()` is always `null`. All RLS policies must be open (`USING (true) WITH CHECK (true)`). Sessions are stored in localStorage via three storage classes in `storage.ts`: `PatientStorage`, `DoctorStorage`, `AdminStorage`. Each has a 24-hour TTL with auto-logout via `session-expired` event dispatch.
+### Auth & Session (Supabase Auth + JWT RLS)
+`AuthContext.tsx` verifies Supabase Auth sessions with `auth.getUser()` and loads the permitted profile through `ensure_my_profile`. Browser profile caches are display caches, never authorization. `auth-bridge` supports legacy identifiers and passwords on the server while issuing real Supabase sessions. Role-specific portals use email, BMDC or assistant phone identifiers.
 
-Login is role-branched: patients use **email + password**, doctors use BMDC number + password, admins use email + password.
+Private records use ownership and staff-permission RLS. Never restore the old blanket open policies or client-side password checks. Use validated booking, queue and prescription RPCs; direct appointment creation is revoked. Changes must be exercised with anonymous, patient, doctor and assistant roles in `npm run test:db`.
 
 ### Role Routing (App.tsx)
 Six roles render entirely separate route trees — `PATIENT`, `DOCTOR`, `HOSPITAL_ADMIN`, `SUPER_ADMIN`, `BRANCH_MANAGER`, `ASSISTANT`. `AuthContext.tsx` provides `userRole`; `App.tsx` switches the entire view tree based on it. Patient/Doctor get `components/Layout.tsx`'s nav; all four admin-tier roles (`SUPER_ADMIN`/`HOSPITAL_ADMIN`/`BRANCH_MANAGER`/`ASSISTANT`) share one chrome instead — see **Admin Layout** below.
@@ -38,7 +38,7 @@ All brand colors are admin-configurable from Super Admin → Branding, not hardc
 - A handful of files that pass colors directly into `recharts` props as literal hex strings (not Tailwind classes) — e.g. `views/doctor/Analytics.tsx` — read `useTheme().colors` at render time instead, since Tailwind classes can't reach those.
 
 ### Super Admin / Hospital Admin Analytics
-`components/admin/AnalyticsOverview.tsx` (platform-wide, via `hooks/useSuperAdminAnalytics.ts`) and `components/hospital-admin/HospitalAnalytics.tsx` (per-hospital, computed in `hooks/useHospitalAdminData.ts`'s `computeHospitalAnalytics`) are real aggregate queries over `profiles`/`appointments` now — they used to be `Math.random()`-generated on every render. Shared chart primitives live in `components/admin/charts/` (`TrendAreaChart`, `DonutStatusChart`, `LeaderboardBar`). "Estimated Revenue" is exactly that — `SUM(appointments.fee)` for completed appointments — since there's no payment gateway integrated.
+`components/admin/AnalyticsOverview.tsx` (platform-wide, via `hooks/useSuperAdminAnalytics.ts`) and `components/hospital-admin/HospitalAnalytics.tsx` (per-hospital, computed in `hooks/useHospitalAdminData.ts`'s `computeHospitalAnalytics`) are real aggregate queries over `profiles`/`appointments` now — they used to be `Math.random()`-generated on every render. Shared chart primitives live in `components/admin/charts/` (`TrendAreaChart`, `DonutStatusChart`, `LeaderboardBar`). Consultation collections sum only explicitly recorded paid fees. Booked/uncollected fees, online serial fees, credits and assistant shares are separate ledgers. The new serial gateway code is disabled until operator setup and sandbox acceptance.
 
 ### Interaction / hover language
 Figma's design system documents exactly one deliberate hover treatment, applied consistently to every filled/solid pill CTA: a soft radial highlight (`mix-blend-mode: soft-light`) that fades in on hover, confirmed on both the generic Buttons component and the Doctor Card's "Get an Appointment" button. This is the `.btn-sheen` utility class in `index.css` — apply it to any new filled CTA pill (it's already on `Button.tsx`'s `primary`/`accent`/`gradient` variants and on the other hand-rolled filled buttons across the app; it's a no-op on non-pill/outline/secondary buttons, matching Figma's own scoping). Separately, the navbar's "Register" button implements Figma's other documented pattern — "Button Featured Hover" — where a compact CTA collapses to an icon-only circle by default and expands to show its label on hover (pure CSS `max-width` transition, see `components/Layout.tsx`); that pattern is specific to space-constrained nav slots, not applied to full-width marketing CTAs.
@@ -49,11 +49,11 @@ When adding any new UI, remember the live theme only reaches code that goes thro
 **Known, deliberate exception:** `pdf/prescriptions/{classic,modern,minimal}PDF.ts` (the downloadable prescription PDF, via jsPDF draw calls, not React/Tailwind) are NOT wired to the live theme. Each of the 3 templates is a fixed, distinct visual identity a doctor picks between (classic=grayscale/formal, minimal=dark/mono, modern=blue-accented) rather than one template that reflects whatever the platform's current brand color is — the "modern" template's own docstring in `pdf/prescriptions/index.ts` literally describes it as "blue accent color". If a future request wants prescription PDFs to follow the live brand color instead, that means passing a theme color into these generator functions as a real parameter (they currently take only `PrescriptionData`) and deciding whether that should apply to all 3 templates or just "modern" — treat it as a deliberate design decision to make, not a bug to silently fix.
 
 ### Security notes for future work
-- OTP generation is server-side only now (`supabase/functions/send-otp`, called via `supabase.functions.invoke('send-otp', ...)` in `hooks/useEmailOTP.ts`) — never generate or insert an OTP from client code again; that was the exact vulnerability that got fixed. This also happens to be the first time OTP email delivery can work in production at all — the old path called `http://localhost:3001` directly from the patient's own browser, which only ever worked when testing on the same machine as the email server. **Operational requirement:** the Edge Function sends via Resend, not the Hostinger SMTP server — set `RESEND_API_KEY` as a Supabase Edge Function secret (`supabase secrets set RESEND_API_KEY=...`) or OTP emails silently only get logged server-side instead of delivered.
-- `server/emailServer.cjs` reads `SMTP_USER`/`SMTP_PASS` from `server/.env` (gitignored, see `server/.env.example`) — never hardcode credentials back into that file.
-- Any third-party API key (Gemini, Resend, etc.) must be a Supabase Edge Function secret, never a `VITE_*` env var or a Vite `define` — this is a static SPA with no server context, so anything client-visible is public. See `supabase/functions/generate-image` for the pattern.
-- New tables that don't need the app's existing open-RLS posture (like `theme_settings`) should ship locked down from day one — public read only, service-role-only writes via an Edge Function — rather than inheriting the blanket `"open" FOR ALL` policy most existing tables use.
-- The RLS-is-open / auth-happens-in-TypeScript model is a known, accepted architectural limitation of this app (not something to "fix" opportunistically) — a real fix means migrating to Supabase Auth with JWT-backed RLS across every table, which is a dedicated project, not a drive-by change.
+- Email verification and password recovery use Supabase Auth. Real delivery requires configured SMTP; local mocks do not prove delivery. Mobile verification uses Supabase phone-change OTP and requires a configured SMS provider.
+- Service-role keys, gateway store passwords and other secrets stay server-side, never in `VITE_*` variables. Only a gateway response validated server-to-server may settle a serial payment.
+- New private tables ship with RLS and minimal grants. Authenticated identity and database checks remain authoritative even when a UI control is hidden.
+- The normal development server can connect to the project in `.env`. Use `npx vite --config vite.mock.config.ts --port 3100` for fictional local UI review. Never deploy a mock build.
+- See `docs/UPDATED-MODEL-IMPLEMENTATION-2026-12-24.md` for the local-only release scope and outstanding launch gates. New migrations are not automatically applied by building the site.
 
 ### Database Layer (storage.ts + supabase.ts)
 `storage.ts` is the single data-access layer — all Supabase queries go through functions here, not in components. The Supabase client comes from `supabase.ts` (env vars: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`).
@@ -68,12 +68,12 @@ When adding any new UI, remember the live theme only reaches code that goes thro
 5. Patient downloads prescription via local jsPDF in `pdf/prescriptions/` (3 templates: classic, modern, minimal) — not a Supabase Edge Function
 
 ### Email Server
-Runs separately as `server/emailServer.cjs` (Express, port 3001). Uses Hostinger SMTP port 465 with `tls: { rejectUnauthorized: false }`. Credentials come from `server/.env` (gitignored — copy `server/.env.example`), not hardcoded. Only endpoint left: `POST /api/send-doctor-status` (approval/rejection emails). OTP delivery no longer goes through this server at all — see below.
+Runs separately as `server/emailServer.cjs` (Express, port 3001). Uses configured SMTP with certificate verification; do not disable TLS verification. Credentials come from `server/.env` (gitignored — copy `server/.env.example`), not hardcoded. Only endpoint left: `POST /api/send-doctor-status` (approval/rejection emails). OTP delivery no longer goes through this server at all — see below.
 
 **Important, pre-existing limitation this doesn't fully solve:** this server is a plain local Node process, reachable only at `http://localhost:3001` — meaning `/api/send-doctor-status` only ever works when a Super Admin's own browser and this server run on the same machine (e.g. local dev). It is not reachable by anyone once the SPA is deployed (Netlify). Wiring approval emails through a real Edge Function (like OTP now is) is a good follow-up, not done in this pass.
 
 ### Database Schema
-`SETUP_DOCOCLOCK.sql` is the single source of truth for schema + seed data. Table FK order matters: `profiles → hospitals → chambers → schedules → appointments → prescriptions → …`. The `verify_email_otp` RPC function is defined here.
+`supabase/migrations/` in timestamp order is the maintained schema/security history. `SETUP_DOCOCLOCK.sql` and old root migration files are historical bootstrap material, with unsafe legacy policies and demo credentials; never reapply them to a live database. Table FK order matters: `profiles → hospitals → chambers → schedules → appointments → prescriptions → …`. The `verify_email_otp` RPC function is defined here.
 
 ### Mobile
 Capacitor wraps the production build for Android. Avoid `window.alert` and browser-only APIs.

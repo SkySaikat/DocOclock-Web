@@ -1,3 +1,4 @@
+import {ChamberSerialSettings} from '../../components/SerialBilling';
 import React, { useState, useEffect } from 'react';
 import { Hospital, MapPin, CreditCard, Save, X, Pencil, Trash2, Clock, Search, GitBranch, Tag, Send } from 'lucide-react';
 import { DashboardButton, DS_ICONS, MaskIcon } from '../../components/dashboard';
@@ -341,6 +342,7 @@ export const DoctorPracticeSettings: React.FC<{ onNavigate?: (path: string) => v
                 </section>
             </div>
 
+            <ChamberSerialSettings doctorId={doctorId}/>
             {/* ADD/EDIT CHAMBER FORM MODAL */}
             {showAddForm && (
                 <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/30 p-4 ds-fade-in" role="dialog" aria-modal="true" aria-labelledby="chamber-form-title">

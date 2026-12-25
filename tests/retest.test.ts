@@ -11,13 +11,13 @@ describe('retest regressions',()=>{
  it('formats both stored 24-hour and display 12-hour times',()=>{
   expect(hourLabel('17:00 - 20:00')).toBe('5 PM');expect(hourLabel('5:00 PM')).toBe('5 PM');expect(hourLabel('00:00')).toBe('12 AM');
  });
- it('orders reused slots independently of historical serial IDs and does not double-count scheduled gaps',()=>{
-  const first=appointment('first',5,1,'17:00'),second=appointment('second',2,2,'17:15');
+ it('uses explicit queue position independently of stable serial IDs and capacity slots',()=>{
+  const first={...appointment('first',5,1,'17:00'),queuePosition:1},second={...appointment('second',2,2,'17:15'),queuePosition:2};
   expect([second,first].sort(queueOrder)[0].id).toBe('first');
   const estimate=queueEstimate({appointment:second,queue:[second,first],now:new Date('2026-12-15T16:00:00+06:00'),duration:15})!;
-  expect(estimate.patientsAhead).toBe(1);expect(estimate.estimatedTime.toISOString()).toBe('2026-12-15T11:15:00.000Z');
-  expect(queueEstimate({appointment:first,queue:[first],now:new Date('2026-12-15T16:00:00+06:00')})!.estimatedTime.toISOString()).toBe('2026-12-15T11:00:00.000Z');
-  expect(queueEstimate({appointment:first,queue:[],now:new Date('2026-12-15T16:00:00+06:00')})!.estimatedTime.toISOString()).toBe('2026-12-15T11:00:00.000Z');
+  expect(estimate.patientsAhead).toBe(1);expect(estimate.estimatedTime.toISOString()).toBe('2026-12-15T10:15:00.000Z');
+  expect(queueEstimate({appointment:first,queue:[first],now:new Date('2026-12-15T16:00:00+06:00')})!.estimatedTime.toISOString()).toBe('2026-12-15T10:00:00.000Z');
+  expect(queueEstimate({appointment:first,queue:[],now:new Date('2026-12-15T16:00:00+06:00')})!.estimatedTime.toISOString()).toBe('2026-12-15T10:00:00.000Z');
  });
  it('normalizes historic titles and uses Dhaka calendar days for yesterday',()=>{
   expect(notificationText('Booked with Dr. Dr. Test')).toBe('Booked with Dr. Test');

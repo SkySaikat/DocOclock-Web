@@ -13,7 +13,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "check": "npm run typecheck && npm test && npm run test:db && npm run build && node scripts/check-seo.mjs",
-    "test:db": "node scripts/test-database.mjs"
+    "test:db": "node scripts/test-database.mjs",
+    "test:race": "node scripts/test-concurrent-booking.mjs",
+    "dev:mock": "vite --config vite.mock.config.ts --port 3100"
   },
   "dependencies": {
     "@capacitor/android": "^8.1.0",

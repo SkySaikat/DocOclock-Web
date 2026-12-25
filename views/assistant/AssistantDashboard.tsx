@@ -1,12 +1,14 @@
+import {AssistantEarnings} from '../../components/SerialBilling';
 import { PROFILE_FIELDS } from '../../utils/profileFields';
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../AuthContext';
 import { supabase } from '../../supabase';
 import { ShieldAlert, Users, Clock, Calendar } from 'lucide-react';
-import { Appointments } from '../patient/Appointments';
+import { DoctorAppointments } from '../doctor/DoctorAppointments';
+import { PatientManualRegistry } from '../doctor/PatientManualRegistry';
 import { SerialManager } from '../doctor/SerialManager';
 
-export const AssistantDashboard = ({ currentPath }: { currentPath?: string }) => {
+export const AssistantDashboard = ({ currentPath, onNavigate }: { currentPath?: string; onNavigate:(path:string)=>void }) => {
   const { profile } = useAuth();
   const [parentDoctor, setParentDoctor] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -51,16 +53,23 @@ export const AssistantDashboard = ({ currentPath }: { currentPath?: string }) =>
   const isQueueRoute = currentPath === '/assistant/queue';
 
   return (
-    <div className="p-6 md:p-10 max-w-7xl mx-auto space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      
+    <div className="p-2 md:p-6 max-w-7xl mx-auto space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+
       {/* Header */}
       <div className="flex justify-between items-end">
         <div>
-          <h1 className="font-display text-3xl font-black text-ink-800 tracking-tight">Welcome, {profile?.name}</h1>
+          <h1 className="font-display text-3xl font-black text-ink-800 tracking-tight">Welcome, {profile?.full_name || profile?.name}</h1>
           <p className="text-sm font-bold text-ink-500 mt-2">Managing clinic for <span className="text-medical-600">{parentDoctor.full_name}</span></p>
         </div>
       </div>
 
+      {(currentPath==='/assistant/dashboard' || currentPath==='/assistant/queue') && <nav className="flex flex-wrap gap-3" aria-label="Assistant tasks">
+        {permissions.manage_queue && <button className="rounded-xl bg-primary-700 text-white p-3" onClick={()=>onNavigate('/assistant/queue')}>Today's queue</button>}
+        {permissions.manage_appointments && <button className="rounded-xl border p-3" onClick={()=>onNavigate('/assistant/manual-booking')}>Add walk-in</button>}
+        {permissions.manage_appointments && <button className="rounded-xl border p-3" onClick={()=>onNavigate('/assistant/appointments')}>Appointments</button>}
+      </nav>}
+      {currentPath==='/assistant/manual-booking' && (permissions.manage_appointments ? <PatientManualRegistry overrideDoctorId={parentDoctor.id} onNavigate={()=>onNavigate('/assistant/queue')} /> : <p role="alert">Walk-in permission is required.</p>)}
+      {currentPath==='/assistant/dashboard' && <AssistantEarnings/>}
       {/* Permissions Guard Alerts */}
       {isAppointmentsRoute && !permissions.manage_appointments && (
          <div className="p-8 text-center bg-ink-50 border border-ink-200 rounded-ds-lg">
@@ -80,26 +89,27 @@ export const AssistantDashboard = ({ currentPath }: { currentPath?: string }) =>
 
       {/* Embedded Components (Acting on behalf of Doctor) */}
       {isQueueRoute && permissions.manage_queue && (
-         <div className="bg-white p-6 rounded-ds-lg shadow-sm border border-ink-100">
+         <div className="bg-white p-3 md:p-6 rounded-ds-lg shadow-sm border border-ink-100">
             <h2 className="font-display text-xl font-black text-ink-800 mb-6 flex items-center gap-2">
                <Clock className="text-medical-600" /> Live Queue Management
             </h2>
-            <SerialManager 
-               onNavigate={() => {}} 
-               onStartPrescription={() => { alert('Assistants cannot write prescriptions.'); }}
+            <SerialManager
+               onNavigate={path=>onNavigate(path.replace('/doctor/manual-booking','/assistant/manual-booking').replace('/doctor/serial-manager','/assistant/queue'))}
+               onStartPrescription={() => {}}
                overrideDoctorId={parentDoctor.id}
+               overrideDoctorName={parentDoctor.full_name}
             />
          </div>
       )}
 
       {isAppointmentsRoute && permissions.manage_appointments && (
-         <div className="bg-white p-6 rounded-ds-lg shadow-sm border border-ink-100">
+         <div className="bg-white p-3 md:p-6 rounded-ds-lg shadow-sm border border-ink-100">
             <h2 className="font-display text-xl font-black text-ink-800 mb-6 flex items-center gap-2">
                <Users className="text-medical-600" /> Patient Reservations
             </h2>
             {/* The Appointments component could be wrapped here, but for now SerialManager handles the queue list */}
             <p className="text-sm font-bold text-ink-500">View upcoming reservations across all chambers.</p>
-            <Appointments overridePatientId={null} overrideDoctorId={parentDoctor.id} />
+            <DoctorAppointments overrideDoctorId={parentDoctor.id} onNavigate={path=>onNavigate(path.replace('/doctor/manual-booking','/assistant/manual-booking').replace('/doctor/serial-manager','/assistant/queue'))} />
          </div>
       )}
 

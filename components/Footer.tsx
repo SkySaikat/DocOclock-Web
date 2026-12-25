@@ -100,7 +100,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onRegister, onLogin 
               Find doctors, learn how booking works, or contact the platform team.
             </p>
             <nav aria-label="Website information" className="flex flex-wrap gap-5 text-white">
-              <a href="/patient/doctors">Find doctors</a><a href="/about-us">About us</a><a href="/for-doctors">For doctors</a><a href="/contact-us">Contact</a><a href="/website.md">Website guide (Markdown)</a>
+              <a href="/patient/doctors">Find doctors</a><a href="/about-us">About us</a><a href="/for-doctors">For doctors</a><a href="/contact-us">Contact</a><a href="/pricing">Pricing</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/cancellation-policy">Cancellation policy</a><a href="/pilot-feedback">Pilot feedback</a>
             </nav>
           </div>
         </div>

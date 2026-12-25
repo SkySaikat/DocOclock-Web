@@ -31,8 +31,8 @@ const ICON = '/assets/figma/patient-live-appts/';
 // Figma status chips (Appointments 191:5570, 339:17082 family): 12px Instrument Sans + 12px glyph.
 // Fixed semantic colours on purpose (status colours are allowed literals, docs/figma/tokens.md).
 const STATUS_CHIP: Record<AppointmentStatus, { label: string; icon: string; className: string }> = {
-    waiting: { label: 'Upcoming', icon: 'status-time.svg', className: 'text-[#4c8cdb]' },
-    consulting: { label: 'Ongoing', icon: 'status-time.svg', className: 'text-[#4c8cdb]' },
+    waiting: { label: 'Waiting', icon: 'status-time.svg', className: 'text-[#4c8cdb]' },
+    consulting: { label: 'In consultation', icon: 'status-time.svg', className: 'text-[#4c8cdb]' },
     completed: { label: 'Completed', icon: 'status-check.svg', className: 'text-[#24b565]' },
     cancelled: { label: 'Cancelled', icon: 'status-close.svg', className: 'text-[#ed7272]' },
     expired: { label: 'Expired', icon: 'status-no-show.svg', className: 'text-[#666666]' },

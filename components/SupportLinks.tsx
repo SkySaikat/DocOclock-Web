@@ -1,0 +1,3 @@
+import React from 'react';
+import {support} from '../config/publicSupport';
+export function SupportLinks(){return <nav aria-label="Help and support" className="flex flex-wrap justify-center gap-4 p-4 text-sm text-content-secondary"><a className="underline" href="/contact-us">Contact support</a>{support.phone && <a className="underline" href={`tel:${support.phone}`}>Call support</a>}{support.whatsapp && <a className="underline" href={`https://wa.me/${support.whatsapp}`} target="_blank" rel="noreferrer">WhatsApp support</a>}<a className="underline" href="/pilot-feedback">Pilot feedback</a></nav>;}

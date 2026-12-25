@@ -1,5 +1,5 @@
 import { scheduleDay } from './utils/date';
-import { effectiveStatus, doctorDisplayName, clinicDate } from './utils/appointments';
+import { appointmentLifecycle, effectiveStatus, doctorDisplayName, clinicDate } from './utils/appointments';
 
 import { Patient, Doctor, Appointment, Prescription, MedicineAlert, UserRole, AppointmentStatus } from './types';
 import { downloadPrescriptionPDF as generatePDF, PrescriptionData } from './pdf/prescriptions';
@@ -414,6 +414,7 @@ export const bookAppointment = async (
   options?: {
     requestId?: string;
     familyMemberName?: string;
+    familyPhone?: string;
     preferredSerial?: number;  // For time-slot booking — book a specific serial
     chiefComplaint?: string;
     visitType?: string;
@@ -421,11 +422,11 @@ export const bookAppointment = async (
 ) => {
   const { data, error } = await supabase.rpc('book_appointment', {
     p_chamber_id: hospitalId, p_date: date, p_request_id: options?.requestId || crypto.randomUUID(),
-    p_family_name: options?.familyMemberName || null, p_complaint: options?.chiefComplaint || null,
+    p_family_phone: options?.familyPhone || null, p_family_name: options?.familyMemberName || null, p_complaint: options?.chiefComplaint || null,
     p_visit_type: options?.visitType || null, p_preferred_serial: options?.preferredSerial || null,
   });
   if (error) {
-    const safeMessages = ['You already have an active booking with this doctor on this date', 'Booking limit reached', 'That time slot is no longer available', 'No schedule for this date', 'This chamber session has ended', 'Select a valid appointment date'];
+    const safeMessages = ['You already have an active booking with this doctor on this date', 'Booking limit reached', 'That time slot is no longer available', 'No schedule for this date', 'This chamber session has ended', 'Select a valid appointment date', 'Enter a valid mobile number for the family patient', 'Verify your mobile number before using online serial fees or free bookings', 'Doctor verification is incomplete. Online booking and walk-ins are unavailable'];
     throw new Error(safeMessages.find(message => error.message.includes(message)) || 'Booking could not be confirmed. Please refresh your appointments before retrying.');
   }
   if (!data?.id) throw new Error('Booking could not be confirmed. Please check My Appointments.');
@@ -444,7 +445,8 @@ export async function fetchQueueSnapshot(appointmentId: string): Promise<Appoint
 }
 export async function fetchBookingAvailability(chamberId: string, date: string): Promise<{takenSerials: number[]; count: number}> {
   const {data,error} = await supabase.rpc('booking_availability', {p_chamber_id: chamberId, p_date: date});
-  if(error) throw new Error('Availability could not be loaded.');
+  if(error || !data) throw new Error('Availability could not be loaded.');
+  if(data.closed)throw new Error('This session has ended. Choose another date.');
   return data;
 }
 
@@ -687,6 +689,7 @@ async function loadDoctorDirectory(): Promise<Doctor[]> {
       imageUrl: d.image_url,
       image: d.image_url,
       experienceYears: Number(d.experience_years) || 0,
+      reviewCount: Number(d.review_count) || 0,
       totalPatients: Number(d.total_patients) || 0,
       bmdcNumber: d.bmdc_number,
       chambers: (directoryChambers || []).filter(c => c.doctor_id === d.id).map((c: any) => ({
@@ -732,9 +735,14 @@ export function mapAppointment(row: any): Appointment {
       fee: row.fee,
       date: row.appointment_date,
       time: row.appointment_time,
-      status: effectiveStatus(row.status, row.appointment_date, clinicDate(), row.expires_at),
+      ...appointmentLifecycle(row.status,row.appointment_date,row.serial_fee_status,row.expires_at,row.checkout_expires_at),
       paymentStatus: row.payment_status || 'unpaid',
-      serialNumber: row.booking_slot_number ?? row.serial_number,
+      serialNumber: row.serial_number,
+      queuePosition: Number(row.queue_position ?? row.serial_number),
+      bookingSource: row.booking_source,
+      noPrescription: !!row.no_prescription,
+      serialFeeStatus: row.serial_fee_status, serialFeeAmount:row.serial_fee_amount,
+      checkoutExpiresAt:row.checkout_expires_at,
       bookingSlotNumber: row.booking_slot_number,
       isReserved: row.is_reserved,
       isVisibleToPatient: row.is_visible_to_patient,
@@ -794,7 +802,7 @@ export async function fetchAppointments(filters?: { id?: string; doctorId?: stri
 export async function fetchAppointmentCountInRange(doctorId: string, hospitalId: string | null, startDate: string, endDate: string): Promise<number> {
   try {
     await refreshAppointmentExpiry();
-    let query = supabase.from('appointments').select('*', { count: 'exact', head: true }).eq('doctor_id', doctorId).gte('appointment_date', startDate).lte('appointment_date', endDate).not('status','in','(cancelled,expired,no_show)');
+    let query = supabase.from('appointments').select('*', { count: 'exact', head: true }).eq('doctor_id', doctorId).gte('appointment_date', startDate).lte('appointment_date', endDate).not('status','in','(cancelled,expired,no_show)').not('serial_fee_status','in','(pending,refunded)').eq('is_reserved',false);
     if (hospitalId) query = query.eq('hospital_id', hospitalId);
     const { count, error } = await query;
     if (error) throw error;
@@ -819,7 +827,7 @@ export async function upsertAppointment(app: Appointment): Promise<void> {
 
   if (fetchError) throw fetchError;
 
-  // Public queue number is the reusable slot; retain the immutable database audit serial.
+  // Serial identity remains immutable; queue position is managed by the server.
 
   // Validate status transition
   const v = (s: string | null) => s as AppointmentStatus || 'waiting';
@@ -878,7 +886,8 @@ export async function upsertAppointment(app: Appointment): Promise<void> {
   };
 
   console.log('[DEBUG] upsertAppointment: Saving to Supabase...', app.id, `(${from} -> ${to})`);
-  const { error } = await supabase.from('appointments').upsert([row]);
+  if (!current) throw new Error('Use the validated booking or walk-in form to create appointments.');
+  const { error } = await supabase.rpc('transition_appointment',{p_id:app.id,p_status:app.status});
   if (error) {
     console.error('[CRITICAL] upsertAppointment: Supabase Upsert Error:', error.message);
     throw error;
@@ -949,6 +958,7 @@ export async function fetchPrescriptions(patientId?: string, doctorId?: string):
     return (data || []).map(row => ({
       id: row.id,
       appointmentId: row.appointment_id,
+      patientName:row.patient_name,patientAge:row.patient_age,patientGender:row.patient_gender,
       doctorId: row.doctor_id,
       patientId: row.patient_id,
       hospitalId: row.hospital_id,
@@ -1059,9 +1069,9 @@ export async function downloadPrescriptionPDF(prescriptionId: string): Promise<v
 
     // 5. Resolve patient info (from linked appointment or fallback)
     const appt: any = (rx as any).appointments;
-    const patientName   = appt?.patient_name   || 'Patient';
-    const patientAge    = appt?.patient_age    ? String(appt.patient_age) : '';
-    const patientGender = appt?.patient_gender || '';
+    const patientName   = rx.patient_name || appt?.patient_name || 'Patient';
+    const patientAge    = (rx.patient_age ?? appt?.patient_age)!=null ? String(rx.patient_age ?? appt.patient_age) : '';
+    const patientGender = rx.patient_gender ?? appt?.patient_gender ?? '';
 
     // 6. Build PrescriptionData object
     const pdfData: PrescriptionData = {
@@ -1077,6 +1087,7 @@ export async function downloadPrescriptionPDF(prescriptionId: string): Promise<v
       patientGender,
       date:            rx.date ? new Date(rx.date).toLocaleDateString('en-GB') : new Date().toLocaleDateString('en-GB'),
       diagnosis:       rx.diagnosis   || '',
+      clinicalFindings:rx.clinical_findings || '',testsRecommended:rx.tests_recommended || '',
       advice:          rx.notes       || '',
       followUpDate:    rx.follow_up_date || undefined,
       medicines: (meds || []).map((m: any) => ({

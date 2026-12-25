@@ -1,3 +1,4 @@
+import {SerialWallet} from '../../components/SerialBilling';
 import React,{useEffect,useRef,useState} from 'react';
 import {useAuth} from '../../AuthContext';
 import {supabase} from '../../supabase';
@@ -49,7 +50,7 @@ export const More: React.FC<{onNavigate:(path:string)=>void;onLogout:()=>void}>=
     </section>
     {notice && <p role="status" className="text-green-800">{notice}</p>}
     {error && !editing && <p role="alert" className="text-red-700">{error}</p>}
-    <section aria-label="Account options" className="rounded-2xl bg-white overflow-hidden">
+    <SerialWallet/><section aria-label="Account options" className="rounded-2xl bg-white overflow-hidden">
       <button className={row} onClick={()=>onNavigate('/patient/consultations')}>Consultation History</button>
       <button className={row} onClick={()=>void showPayments()}>Payment History</button>
       <button className={row} onClick={()=>onNavigate('/contact-us')}>Help &amp; Support</button>

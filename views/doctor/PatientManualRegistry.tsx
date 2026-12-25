@@ -16,17 +16,19 @@ import {
     QueueSession,
     DEFAULT_SESSION_META
 } from '../../storage';
-import { getLocalISODate } from '../../utils/date';
+import { getLocalISODate, displayDate } from '../../utils/date';
 
 interface PatientManualRegistryProps {
     onNavigate: (path: string) => void;
+    overrideDoctorId?: string;
 }
 
-export const PatientManualRegistry: React.FC<PatientManualRegistryProps> = ({ onNavigate }) => {
-    const doctor = DoctorStorage.get();
+export const PatientManualRegistry: React.FC<PatientManualRegistryProps> = ({ onNavigate, overrideDoctorId }) => {
+    const doctor = overrideDoctorId ? {id:overrideDoctorId} : DoctorStorage.get();
     const { showToast } = useToast();
-    // Figma "Book an appointment" (255:12870 → 255:13068 → 255:14107): Appointment → Patient Details → Reserved slot / serial.
+    // Figma "Book an appointment" (255:12870 → 255:13068 → 255:14107): Appointment → Patient Details → Capacity slot.
     const [step, setStep] = useState<0 | 1 | 2>(0);
+    const [bookingSource,setBookingSource]=useState<'walk_in'|'phone'>('walk_in');
     const [chambers, setChambers] = useState<PracticeChamber[]>([]);
     const [selectedChamberId, setSelectedChamberId] = useState<string>('');
     const [isLoading, setIsLoading] = useState(true);
@@ -126,7 +128,7 @@ export const PatientManualRegistry: React.FC<PatientManualRegistryProps> = ({ on
         if(formData.name.trim().length<2 || !validPatientPhone(formData.phone)) {setFormError('Enter a name and a valid Bangladesh mobile number.');return;}
         setIsSubmitting(true);setFormError('');
         try {
-            const {data,error}=await supabase.rpc('register_walk_in',{p_chamber_id:selectedChamber.id,p_request_id:requestId.current,p_name:formData.name.trim(),p_phone:formData.phone,p_age:formData.age?Number(formData.age):null,p_gender:formData.gender,p_slot:formData.serialNumber?Number(formData.serialNumber):null});
+            const {data,error}=await supabase.rpc(bookingSource==='phone'?'register_phone_booking':'register_walk_in',{p_chamber_id:selectedChamber.id,p_request_id:requestId.current,p_name:formData.name.trim(),p_phone:formData.phone,p_age:formData.age?Number(formData.age):null,p_gender:formData.gender,...(bookingSource==='walk_in'?{p_slot:formData.serialNumber?Number(formData.serialNumber):null}:{})});
             if(error)throw error;
             showToast(`${formData.name} registered as serial #${data.booking_slot_number ?? data.serial_number} and added to today's queue.`,'success');
             requestId.current=crypto.randomUUID();setStep(0);
@@ -201,10 +203,10 @@ export const PatientManualRegistry: React.FC<PatientManualRegistryProps> = ({ on
                     </div>
                 ) : (
                     <div className="flex flex-col gap-4">
-                        <section aria-label="Appointment review" className="rounded-xl bg-slate-50 p-4 space-y-2"><p>{formData.name} · {formData.age || 'Age not supplied'} · {formData.gender}</p><p>{formData.phone}</p><p>{selectedChamber?.hospitalName} · {today} · Walk-in</p><p>৳{selectedChamber?.feeNormal ?? 0} payable at the chamber</p></section>
+                        <label className="block">Booking source<select value={bookingSource} onChange={e=>setBookingSource(e.target.value as 'walk_in'|'phone')} className={FIELD}><option value="walk_in">Walk-in — patient has arrived</option><option value="phone">Phone request — not yet arrived</option></select></label><section aria-label="Appointment review" className="rounded-xl bg-slate-50 p-4 space-y-2"><p>{formData.name} · {formData.age || 'Age not supplied'} · {formData.gender}</p><p>{formData.phone}</p><p>{selectedChamber?.hospitalName} · {displayDate(today)} · {bookingSource==='phone'?'Phone booking':'Walk-in'}</p><p>৳{selectedChamber?.feeNormal ?? 0} payable at the chamber</p></section>
                         <Field label="Reserved Slot">
                             <div className={`${FIELD} flex items-center justify-between`}>
-                                <span className="text-content-secondary">{reservedSlotsCount>0?`${reservedSlotsCount} places held for walk-ins · queue numbers 1–${reservedSlotsCount}`:'No slots reserved'}</span>
+                                <span className="text-content-secondary">{reservedSlotsCount>0?`${reservedSlotsCount} capacity places held for walk-ins`:'No slots reserved'}</span>
                                 <span className="flex items-center gap-1">
                                     <button type="button" aria-label="Fewer reserved slots" onClick={() => handleSaveReservedCount(Math.max(0, reservedSlotsCount - 1))} disabled={isSavingReserved}
                                         className="grid size-7 place-items-center rounded-full bg-white text-content-secondary disabled:opacity-50"><Minus size={12} /></button>
@@ -213,9 +215,9 @@ export const PatientManualRegistry: React.FC<PatientManualRegistryProps> = ({ on
                                 </span>
                             </div>
                         </Field>
-                        <Field label="Preferred queue slot (optional)">
+                        <Field label="Preferred capacity place (optional)">
                             <input type="number" min="1" max={maxCapacity} value={formData.serialNumber} onChange={e => setFormData({ ...formData, serialNumber: e.target.value })} className={FIELD} aria-describedby="slot-hint" />
-                            <span id="slot-hint" className="text-ds-small text-content-tertiary">Leave blank for the first free place. The final serial is assigned when registration succeeds.</span>
+                            <span id="slot-hint" className="text-ds-small text-content-tertiary">Leave blank for the first free capacity place. The patient joins behind all existing waiting patients; the public serial is assigned on registration.</span>
                         </Field>
                     </div>
                 )}

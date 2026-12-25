@@ -1,3 +1,4 @@
+import {AssistantEarnings} from '../../components/SerialBilling';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Wallet, TrendingUp, TrendingDown, CalendarDays, Banknote, ShieldCheck, Sparkles } from 'lucide-react';
 import { DoctorStorage, fetchDoctorAppointments } from '../../storage';
@@ -46,11 +47,11 @@ export const PaymentSubscription: React.FC<{ onNavigate?: (path: string) => void
 
    return (
       <div className="space-y-6 max-w-6xl mx-auto px-2 md:px-0 pb-20 animate-fade-in">
-         {onNavigate && <DoctorTabBar currentPath="/doctor/payment" onNavigate={onNavigate} />}
+         <AssistantEarnings/>{onNavigate && <DoctorTabBar currentPath="/doctor/payment" onNavigate={onNavigate} />}
 
          <div>
-            <h1 className="font-display text-2xl font-bold text-ink-800">Payment &amp; Subscription</h1>
-            <p className="text-ink-500 text-sm mt-1">Recorded chamber payments. Booking or completing an appointment does not mark its fee as paid.</p>
+            <h1 className="font-display text-2xl font-bold text-ink-800">Chamber payments</h1>
+            <p className="text-ink-500 text-sm mt-1">Doctors pay no subscription. These are recorded consultation payments at the chamber; online serial fees and assistant earnings are separate.</p>
          </div>
 
          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

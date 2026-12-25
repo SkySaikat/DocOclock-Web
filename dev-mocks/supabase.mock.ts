@@ -8,12 +8,15 @@
  *
  * Exports the same name as the real module (`supabase`) plus a few dev helpers.
  */
+import './model-rpcs';
 import { buildSeed } from './fixtures';
 import { seedStore, store, TABLE_META } from './engine/db';
 import { QueryBuilder } from './engine/queryBuilder';
 import { auth, channel, functions, getChannels, removeAllChannels, removeChannel, rpc, storage, registerRpc, registerFunction } from './engine/clientStubs';
 
 seedStore(buildSeed());
+store.public_doctors=store.profiles.filter(p=>p.role==='DOCTOR' && p.registration_status==='approved').map(p=>({...p,review_count:store.doctor_reviews?.filter(r=>r.doctor_id===p.id).length || 0}));
+store.appointments.forEach(a=>{a.queue_position=a.serial_number;a.booking_source=a.patient_id?.startsWith('walk-in-')?'walk_in':'online';a.serial_fee_status='legacy';a.booking_owner_id=a.patient_id?.startsWith('walk-in-')?null:a.patient_id;});
 
 // Editing a fixture or engine file must reload the whole page. Left alone, Vite would hot-swap the importers of this module
 // (AuthContext, ThemeContext, ...) while this module re-runs with a fresh store, which surfaces as

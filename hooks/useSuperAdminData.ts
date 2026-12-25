@@ -94,12 +94,15 @@ export const useSuperAdminData = () => {
         .from('profiles')
         .select('id, full_name, email, phone, bmdc_number, specialty, degrees, created_at, id_photo_url, image_url, experience_years')
         .eq('role', 'DOCTOR')
-        .eq('registration_status', 'pending')
+        .in('registration_status', ['pending','approved'])
         .order('created_at', { ascending: false })
         .limit(50);
 
       if (error) throw error;
-      setPendingDoctors(await Promise.all((data || []).map(async doctor=>{
+      const {data:verified,error:verificationError}=await supabase.from('doctor_verifications').select('doctor_id,bmdc_number');
+      if(verificationError)throw verificationError;
+      const needsReview=(data || []).filter(d=>!verified?.some(v=>v.doctor_id===d.id && v.bmdc_number===d.bmdc_number));
+      setPendingDoctors(await Promise.all(needsReview.map(async doctor=>{
         if(!doctor.id_photo_url) return doctor;
         const path=doctor.id_photo_url.includes('/doctor-id-photos/') ? decodeURIComponent(doctor.id_photo_url.split('/doctor-id-photos/')[1]) : doctor.id_photo_url;
         const {data:signed}=await supabase.storage.from('doctor-id-photos').createSignedUrl(path,300);
@@ -121,14 +124,12 @@ export const useSuperAdminData = () => {
     })).catch(() => { /* Non-blocking — email failure should not block the UI */ });
   };
 
-  const approveDoctor = async (id: string) => {
+  const approveDoctor = async (id: string, evidence: string, agreement: string) => {
     try {
       const doctor = pendingDoctors.find(d => d.id === id);
 
-      const { error } = await supabase
-        .from('profiles')
-        .update({ registration_status: 'approved' })
-        .eq('id', id);
+      if(!doctor?.bmdc_number)throw new Error('BMDC registration is required');
+      const { error } = await supabase.rpc('verify_doctor',{p_doctor:id,p_bmdc:doctor.bmdc_number,p_evidence:evidence,p_agreement:agreement});
 
       if (error) throw error;
       setPendingDoctors(prev => prev.filter(doc => doc.id !== id));

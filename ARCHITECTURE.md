@@ -1,3 +1,11 @@
+# Current implementation notice — 25 December 2026
+
+The specification below is historical product intent, not an inventory of shipped features. The implemented application uses React/Vite, Context/hooks and history-based role routing (not React Query/Zustand/React Router). Supabase Auth JWTs and PostgreSQL RLS authorize private records. Doctors pay no subscription under the updated model. Family bookings share the account owner’s allowance unless they have their own verified profile. New serial pricing is disabled pending staging/operator acceptance.
+
+See [the updated model implementation record](docs/UPDATED-MODEL-IMPLEMENTATION-2026-12-24.md) and [pilot operations](docs/pilot/OPERATIONS.md) for current behavior, local evidence and remaining launch gates. Never infer that a proposed feature below is implemented or that an existing database should be replaced from this document.
+
+---
+
 # DocOClock - Production System Architecture Specification
 
 ## 1. Product Overview

@@ -10,7 +10,8 @@ for(const path of ['/live-serial','/patient/prescriptions','/patient/appointment
 assert.ok((await readFile('dist/app.html','utf8')).includes('noindex,nofollow'));
 assert.ok((await readFile('dist/robots.txt','utf8')).includes('Sitemap:'));
 const guide=await readFile('dist/website.md','utf8');
-assert.ok(guide.includes('Fees are paid at the chamber'));
+assert.ok(guide.includes('Consultation fees are paid at the chamber'));
 assert.ok(!/BMDC-200[146]|S1234|\/doctor\/[0-9a-f]{8}-/i.test(guide),'the guide must not publish individual doctor identifiers');
+assert.ok(!/SUPER_ADMIN|HOSPITAL_ADMIN|\/doctor\/dashboard|\/admin\//.test(guide));
 assert.ok((await readFile('dist/llms.txt','utf8')).includes('/website.md'));
 console.log('PASS: crawlable public HTML, canonical metadata, private route exclusion, sitemap, robots, Markdown and llms.txt');

@@ -23,8 +23,8 @@ const TIME_OPTIONS: { id: TimeKey; label: string }[] = [
 ];
 const STATUS_OPTIONS: { id: StatusKey; label: string }[] = [
    { id: 'all', label: 'All' },
-   { id: 'waiting', label: 'Upcoming' },
-   { id: 'consulting', label: 'Ongoing' },
+   { id: 'waiting', label: 'Waiting' },
+   { id: 'consulting', label: 'In consultation' },
    { id: 'completed', label: 'Completed' },
    { id: 'cancelled', label: 'Cancelled' },
    { id: 'late', label: 'Late' },
@@ -32,7 +32,7 @@ const STATUS_OPTIONS: { id: StatusKey; label: string }[] = [
    { id: 'no_show', label: 'No-show' },
 ];
 const STATUS_LABEL: Record<Appointment['status'], string> = {
-   waiting: 'Upcoming', consulting: 'Ongoing', completed: 'Completed', cancelled: 'Cancelled', late: 'Late', expired: 'Expired', no_show: 'No-show',
+   waiting: 'Waiting', consulting: 'In consultation', completed: 'Completed', cancelled: 'Cancelled', late: 'Late', expired: 'Expired', no_show: 'No-show',
 };
 
 const inTimeWindow = (date: string, key: TimeKey) => {
@@ -47,10 +47,11 @@ const inTimeWindow = (date: string, key: TimeKey) => {
 };
 
 // Figma "Appointments" 255:11674 (grid of User Cards) / 255:12102 (list). Page background + gutters come from Layout.
-export const DoctorAppointments: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNavigate }) => {
-   const doctor = DoctorStorage.get();
+export const DoctorAppointments: React.FC<{ onNavigate?: (path: string) => void; overrideDoctorId?: string }> = ({ onNavigate, overrideDoctorId }) => {
+   const doctor = overrideDoctorId ? {id:overrideDoctorId} : DoctorStorage.get();
    const [appointments, setAppointments] = useState<Appointment[]>([]);
    const [isLoading, setIsLoading] = useState(true);
+   const [loadError,setLoadError]=useState(false);
    const [search, setSearch] = useState('');
    const [view, setView] = useUrlFilter('view','grid',['grid','list'] as const);
    const [page, setPage] = useState(1);
@@ -63,19 +64,20 @@ export const DoctorAppointments: React.FC<{ onNavigate?: (path: string) => void 
    useEffect(() => {
       if (!doctor?.id) return;
       fetchAppointments({ doctorId: doctor.id })
-         .then(setAppointments)
+         .then(setAppointments).catch(()=>setLoadError(true))
          .finally(() => setIsLoading(false));
    }, [doctor?.id]);
 
    const filtered = useMemo(() => {
       const term = search.toLowerCase();
       return appointments
-         .filter((a) => !term || `${a.patientName} ${a.hospitalName} ${dateSearchText(a.date)} ${a.serialNumber}`.toLowerCase().includes(term))
+         .filter((a) => !term || `${a.patientName} ${a.hospitalName} ${dateSearchText(a.date)} ${a.serialNumber} ${a.status} ${STATUS_LABEL[a.status]}`.toLowerCase().includes(term))
          .filter((a) => statusFilter === 'all' || a.status === statusFilter)
          .filter((a) => inTimeWindow(a.date, timeFilter))
          .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
    }, [appointments, search, statusFilter, timeFilter]);
 
+   if(loadError)return <p role="alert">Appointments could not be loaded. Reload to retry, or contact support.</p>;
    const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
    const safePage = Math.min(page, totalPages);
    const pageItems = filtered.slice((safePage - 1) * perPage, safePage * perPage);
@@ -85,7 +87,7 @@ export const DoctorAppointments: React.FC<{ onNavigate?: (path: string) => void 
 
    return (
       <div className="flex animate-fade-in flex-col gap-6 font-display">
-         {onNavigate && <DoctorTabBar currentPath="/doctor/appointments" onNavigate={onNavigate} />}
+         {onNavigate && !overrideDoctorId && <DoctorTabBar currentPath="/doctor/appointments" onNavigate={onNavigate} />}
 
          {/* Dashboard Header (303:13256) */}
          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">

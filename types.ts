@@ -104,6 +104,7 @@ export interface Doctor {
   experienceYears: number;
   totalPatients: number;
   rating: number;
+  reviewCount?: number;
   about: string;
   isDemo?: boolean;
 }
@@ -142,6 +143,13 @@ export interface Appointment {
   status: AppointmentStatus;
   serialNumber: number; // Stable identifier, not queue position
   bookingSlotNumber?: number;
+  queuePosition?: number;
+  bookingSource?: 'online' | 'walk_in' | 'phone';
+  noPrescription?: boolean;
+  serialFeeStatus?: 'legacy'|'free'|'exempt'|'credit'|'pending'|'paid'|'refunded';
+  serialFeeAmount?: number;
+  checkoutExpiresAt?: string;
+  paymentPending?: boolean;
   isReserved?: boolean;
   isVisibleToPatient?: boolean;
   category?: "normal" | "report";
@@ -205,6 +213,9 @@ export interface PrescriptionMedicine {
  * Finalized digital prescription.
  */
 export interface Prescription {
+  patientName?: string;
+  patientAge?: number;
+  patientGender?: string;
   completeAppointment?: boolean;
   id: string;
   appointmentId: string;
