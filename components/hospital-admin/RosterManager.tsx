@@ -9,6 +9,9 @@ interface RosterManagerProps {
 }
 
 export const RosterManager: React.FC<RosterManagerProps> = ({ roster, searchResults, onSearch, onAddDoctor }) => {
+  const [error,setError]=useState('');
+  const [notice,setNotice]=useState('');
+  const [busy,setBusy]=useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
 
@@ -25,7 +28,10 @@ export const RosterManager: React.FC<RosterManagerProps> = ({ roster, searchResu
   };
 
   const handleAdd = async (id: string) => {
-    await onAddDoctor(id);
+    if(busy)return;setBusy(true);setError('');setNotice('');
+    const result=await onAddDoctor(id);setBusy(false);
+    if(!result.success){setError(result.error || 'Doctor could not be linked.');return;}
+    setNotice('Doctor linked. The doctor can request a chamber here and configure its schedule.');
     setSearchQuery('');
     onSearch('');
     setIsSearching(false);
@@ -33,6 +39,7 @@ export const RosterManager: React.FC<RosterManagerProps> = ({ roster, searchResu
 
   return (
     <div className="space-y-6">
+      {error && <p role="alert" className="text-red-700">{error}</p>}{notice && <p role="status" className="text-primary-700">{notice}</p>}
       
       {/* Search & Add Section */}
       <div className="bg-white rounded-ds-lg p-6 shadow-sm border border-ink-100 relative animate-in fade-in slide-in-from-bottom-4 duration-500">

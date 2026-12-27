@@ -172,6 +172,7 @@ export const AssistantManager = () => {
                   <Pencil size={14} />
                 </button>
               </div>
+              {assistant.registration_status==='pending' && <div className="rounded-xl bg-primary-50 p-3 text-sm"><p>Hospital-created assistant awaiting your approval. Approval grants queue and appointment access across your practice.</p><button className="mt-2 rounded-full bg-primary-600 px-4 py-2 text-white" onClick={async()=>{const {error}=await supabase.rpc('approve_hospital_assistant',{p_assistant:assistant.id});if(error)showToast(error.message,'error');else{showToast('Assistant approved','success');void fetchAssistants();}}}>Approve assistant access</button></div>}
               {open && (
                 <div className="flex flex-wrap items-center gap-2 pl-12">
                   <button onClick={() => togglePermission(assistant.id, perms, 'manage_queue')} aria-pressed={!!perms.manage_queue} className={TOGGLE(!!perms.manage_queue)}>

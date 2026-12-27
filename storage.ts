@@ -415,7 +415,7 @@ export const bookAppointment = async (
     requestId?: string;
     familyMemberName?: string;
     familyPhone?: string;
-    preferredSerial?: number;  // For time-slot booking — book a specific serial
+    preferredSerial?: number;  // Deprecated: the server assigns serials in booking order
     chiefComplaint?: string;
     visitType?: string;
   }
@@ -423,7 +423,7 @@ export const bookAppointment = async (
   const { data, error } = await supabase.rpc('book_appointment', {
     p_chamber_id: hospitalId, p_date: date, p_request_id: options?.requestId || crypto.randomUUID(),
     p_family_phone: options?.familyPhone || null, p_family_name: options?.familyMemberName || null, p_complaint: options?.chiefComplaint || null,
-    p_visit_type: options?.visitType || null, p_preferred_serial: options?.preferredSerial || null,
+    p_visit_type: options?.visitType || null, p_preferred_serial: null,
   });
   if (error) {
     const safeMessages = ['You already have an active booking with this doctor on this date', 'Booking limit reached', 'That time slot is no longer available', 'No schedule for this date', 'This chamber session has ended', 'Select a valid appointment date', 'Enter a valid mobile number for the family patient', 'Verify your mobile number before using online serial fees or free bookings', 'Doctor verification is incomplete. Online booking and walk-ins are unavailable'];

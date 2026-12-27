@@ -1,3 +1,4 @@
+import { LiveQueuePreview } from '../../components/landing/LiveQueuePreview';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Doctor, UserRole } from '../../types';
 import { fetchDoctors, getCachedDoctors } from '../../storage';
@@ -71,7 +72,7 @@ const PANELS = [
 ];
 
 const WHY_POINTS = [
-   { icon: ShieldCheck, tone: 'bg-primary-500', text: 'Book a listed specialist in minutes. Pick a doctor, a chamber and a time slot from their live schedule.' },
+   { icon: ShieldCheck, tone: 'bg-primary-500', text: 'Book a listed specialist in minutes. Choose a doctor, chamber and date. Your serial and estimated time are assigned in booking order.' },
    { icon: Radio, tone: 'bg-secondary-500', text: 'Track your serial live, so you arrive when it is your turn instead of waiting hours outside the chamber.' },
    { icon: FileText, tone: 'bg-primary-700', text: 'Every prescription is saved to your account as a digital record you can view or download anytime.' },
 ];
@@ -79,7 +80,7 @@ const WHY_POINTS = [
 const FAQ_ITEMS = [
    {
       q: 'How do I book an appointment with a listed doctor?',
-      a: 'Search by specialty or name, pick a time slot from the doctor’s live schedule, and confirm — your booking is instant, no phone calls required.',
+      a: 'Search by specialty or name, choose a chamber and date, and confirm. Your serial and estimated time are assigned automatically in booking order.',
    },
    {
       q: 'How can I check a doctor’s qualifications?',
@@ -198,35 +199,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, onSelectDoctor, userRole
                   </div>
                </div>
 
-               <div aria-label="Preview of what you see after booking" className="flex w-full flex-col gap-5">
-                  <p className="text-center text-[13px] font-semibold uppercase tracking-[0.18em] text-ink-400">Illustration · sample queue, not live data</p>
-                  <div className="flex items-center gap-4 rounded-2xl border border-ink-100 bg-white p-6 shadow-sm">
-                     <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-primary-50 text-primary-600"><Check size={22} /></span>
-                     <div>
-                        <p className="text-[18px] font-semibold text-ink-900">Booking Confirmed</p>
-                        <p className="text-[15px] text-ink-500">Illustration · Example chamber</p>
-                     </div>
-                  </div>
-                  <div className="rounded-2xl border border-ink-100 bg-white p-6 shadow-sm">
-                     <p className="text-[13px] font-semibold uppercase tracking-[0.12em] text-ink-400">Serial number</p>
-                     <p className="mt-1 font-display text-[64px] font-extrabold leading-none text-primary-500">07</p>
-                     <p className="mt-4 inline-flex items-center gap-2 text-[15px] font-medium text-primary-600">
-                        <span className="size-2 animate-pulse rounded-full bg-primary-500" /> Serial 04 is in consultation now
-                     </p>
-                  </div>
-                  <div className="grid grid-cols-2 divide-x divide-ink-100 rounded-2xl border border-ink-100 bg-white p-6 shadow-sm">
-                     <div className="pr-6">
-                        <p className="text-[13px] font-semibold uppercase tracking-[0.12em] text-ink-400">Estimated wait</p>
-                        <p className="mt-1 font-display text-[34px] font-extrabold text-ink-900">~30</p>
-                        <p className="text-[15px] text-ink-500">minutes</p>
-                     </div>
-                     <div className="pl-6">
-                        <p className="text-[13px] font-semibold uppercase tracking-[0.12em] text-ink-400">Waiting ahead</p>
-                        <p className="mt-1 font-display text-[34px] font-extrabold text-ink-900">2</p>
-                        <p className="text-[15px] text-ink-500">patients · 15 min each, excluding the current consultation</p>
-                     </div>
-                  </div>
-               </div>
+               <LiveQueuePreview />
             </div>
          </section>
 
@@ -340,7 +313,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, onSelectDoctor, userRole
             <WhyDococlock onFindDoctor={() => onNavigate('/patient/doctors')} />
 
             {/* SPECIALTY ROW — Figma Group 17 (80:1839). Its hidden "Trusted by patients..." caption is visible=false, not rendered. */}
-            <SpecialtyRow />
+
 
             {/* SIMPLIFYING HEALTHCARE — Frame 1000012147 80:1866. A clickable vertical tab list; each tab opens its own animated panel UI. */}
             <section className={`${SECTION} flex flex-col gap-10 md:gap-20`}>

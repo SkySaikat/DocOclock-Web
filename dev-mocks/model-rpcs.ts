@@ -22,3 +22,23 @@ registerFunction('serial-checkout',()=>({data:{error:'Payments are disabled in t
 
 registerRpc('assistant_weekly_report',()=>ok([]));
 registerRpc('pilot_weekly_report',a=>ok({from:a.p_from,to:a.p_to,total:0,online:0,walk_in:0,phone:0,free:0,paid_or_credit:0,completed:0,free_no_show:0,paid_no_show:0,expired:0,chambers:0,creditedAmount:0,assistantAccrued:0,assistantPaid:0,reviewFlags:0}));
+
+// Hospital demo data is memory-only; PostgreSQL tests enforce the actual permissions.
+registerRpc('hospital_team',a=>ok(table('profiles').filter(p=>table('doctor_hospitals').some(d=>d.hospital_id===a.p_hospital && d.doctor_id===p.id) || (p.managed_hospital_id===a.p_hospital && ['ASSISTANT','BRANCH_MANAGER'].includes(p.role))).map(p=>({...p,is_active:p.role==='DOCTOR'?table('doctor_hospitals').find(d=>d.hospital_id===a.p_hospital && d.doctor_id===p.id)?.is_active!==false:p.registration_status!=='suspended'}))));
+registerRpc('hospital_workspace',a=>{
+ const roster=table('doctor_hospitals').filter(d=>d.hospital_id===a.p_hospital && d.is_active!==false && (!a.p_branch || d.branch_id===a.p_branch)).map(d=>({...d,profiles:table('profiles').find(p=>p.id===d.doctor_id)}));
+ const requests=table('chamber_requests').filter(r=>r.hospital_id===a.p_hospital && r.status==='pending' && (!a.p_branch || r.branch_id===a.p_branch)).map(r=>({...r,doctor:table('profiles').find(p=>p.id===r.doctor_id),branch:table('hospital_branches').find(b=>b.id===r.branch_id)}));
+ const activity=table('appointments').filter(aRow=>table('chambers').some(c=>c.id===aRow.hospital_id && c.linked_hospital_id===a.p_hospital && (!a.p_branch || c.branch_id===a.p_branch)));
+ return ok({roster,requests,activity});
+});
+registerFunction('hospital-account',a=>{
+ if(table('profiles').some(p=>p.email?.toLowerCase()===a.email.toLowerCase()))return ok({error:'An account already uses this email.'});
+ const id=crypto.randomUUID();table('profiles').push({id,full_name:a.name,email:a.email,phone:a.phone || null,role:a.role,managed_hospital_id:a.hospitalId,parent_id:a.doctorId || null,branch_id:a.branchId || null,bmdc_number:a.bmdc || null,specialty:a.specialty,registration_status:['DOCTOR','ASSISTANT'].includes(a.role)?'pending':'approved',permissions:{}});
+ if(a.role==='DOCTOR')table('doctor_hospitals').push({doctor_id:id,hospital_id:a.hospitalId,is_active:true});
+ if(a.role==='BRANCH_MANAGER'){const b=table('hospital_branches').find(b=>b.id===a.branchId);if(b)b.manager_id=id;}
+ if(a.role==='HOSPITAL_ADMIN'){const h=table('hospitals').find(h=>h.id===a.hospitalId);if(h)h.owner_id=id;}
+ return ok({success:true,profileId:id});
+});
+registerRpc('hospital_link_doctor',a=>{const link=table('doctor_hospitals').find(d=>d.hospital_id===a.p_hospital && d.doctor_id===a.p_doctor);if(link)link.is_active=true;else table('doctor_hospitals').push({hospital_id:a.p_hospital,doctor_id:a.p_doctor,is_active:true});return ok(null);});
+registerRpc('hospital_remove_member',a=>{const p=table('profiles').find(p=>p.id===a.p_member);if(p?.role==='DOCTOR'){const d=table('doctor_hospitals').find(d=>d.hospital_id===a.p_hospital && d.doctor_id===a.p_member);if(d)d.is_active=false;}else if(p)p.registration_status='suspended';return ok(null);});
+registerRpc('approve_hospital_assistant',a=>{const p=table('profiles').find(p=>p.id===a.p_assistant);if(p){p.registration_status='approved';p.permissions={manage_queue:true,manage_appointments:true};}return ok(null);});

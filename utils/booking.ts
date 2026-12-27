@@ -19,3 +19,12 @@ export function walkInHours(chamber:PracticeChamber|undefined,date:string,now=Da
  const open=slotHasPassed(date,schedule.startTime,now) && !slotHasPassed(date,schedule.endTime,now);
  return {open,message:`Walk-ins are accepted during chamber hours: ${schedule.startTime}–${schedule.endTime} (Bangladesh time).`};
 }
+
+/** Capacity is independent of a patient's choice of time; the server allocates in booking order. */
+export function sessionBookingCapacity(chamber:PracticeChamber,date:string) {
+ const schedule=chamber.schedule.find(s=>Number(s.day)===getWeekdayNumber(date));
+ if(!schedule)return 0;
+ const duration=chamber.consultationDurationMinutes || 0;
+ const minutes=(time:string)=>{const [h,m]=time.split(':').map(Number);return h*60+m;};
+ return Math.max(0,Math.min(chamber.dailyBookingLimit,schedule.dailyLimit,duration>0?Math.floor((minutes(schedule.endTime)-minutes(schedule.startTime))/duration):Infinity));
+}

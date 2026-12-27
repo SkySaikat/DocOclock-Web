@@ -2,7 +2,7 @@ import {SerialCheckoutButton} from '../../components/patient/SerialFeeQuote';
 import {BookingDatePicker} from '../../components/ui/BookingDatePicker';
 import {useUrlFilter} from '../../hooks/useUrlFilter';
 import {dateSearchText,displayDate} from '../../utils/date';
-import {chamberSlots} from '../../utils/booking';
+import {sessionBookingCapacity} from '../../utils/booking';
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { AlertCircle, Calendar, Filter } from 'lucide-react';
 import { AppointmentCard, StatusChip } from '../../components/ui/AppointmentCard';
@@ -246,26 +246,24 @@ export const Appointments: React.FC<AppointmentsProps> = ({ onNavigate, override
    const [rescheduleApp,setRescheduleApp]=useState<any>(null);
    const [newDate,setNewDate]=useState('');
    const [saving,setSaving]=useState(false);
-   const [newSlot,setNewSlot]=useState('');
-   const [moveSlots,setMoveSlots]=useState<{serial:number;time:string;unavailable:boolean}[]>([]);
+   const [moveFull,setMoveFull]=useState(false);
    const [moveLoading,setMoveLoading]=useState(false),[moveError,setMoveError]=useState('');
-   const [fixedSlots,setFixedSlots]=useState(false);
    const moveRequest=useRef(crypto.randomUUID());
    useEffect(()=>{
      if(!rescheduleApp || !newDate)return;
-     let active=true;setMoveLoading(true);setMoveError('');setNewSlot('');
+     let active=true;setMoveLoading(true);setMoveError('');setMoveFull(false);
      Promise.all([fetchDoctorChambers(rescheduleApp.doctorId),fetchBookingAvailability(rescheduleApp.hospitalId,newDate)]).then(([chambers,availability])=>{
        const chamber=chambers.find(c=>c.id===rescheduleApp.hospitalId);
        if(!chamber)throw new Error('Chamber unavailable');
-       if(active){setFixedSlots(!!chamber.consultationDurationMinutes);setMoveSlots(chamberSlots(chamber,newDate).map(s=>({...s,unavailable:s.elapsed || availability.takenSerials.includes(s.serial)})));}
+       if(active){setMoveFull(availability.count>=sessionBookingCapacity(chamber,newDate));}
      }).catch(()=>{if(active)setMoveError('Availability could not be loaded. Select the date again.');}).finally(()=>{if(active)setMoveLoading(false);});
      return ()=>{active=false;};
    },[rescheduleApp?.id,newDate]);
    const rescheduleRef=useDialogFocus(!!rescheduleApp,()=>setRescheduleApp(null));
-   const startReschedule=(app:any)=>{setRescheduleApp(app);setNewDate(app.date>=clinicDate()?app.date:clinicDate());setNewSlot('');setMoveError('');moveRequest.current=crypto.randomUUID();};
+   const startReschedule=(app:any)=>{setRescheduleApp(app);setNewDate(app.date>=clinicDate()?app.date:clinicDate());setMoveFull(false);setMoveError('');moveRequest.current=crypto.randomUUID();};
    const reschedule=async()=>{
       setSaving(true);
-      const {error}=await supabase.rpc('reschedule_appointment',{p_id:rescheduleApp.id,p_date:newDate,p_request_id:moveRequest.current,p_preferred_serial:newSlot?Number(newSlot):null});
+      const {error}=await supabase.rpc('reschedule_appointment',{p_id:rescheduleApp.id,p_date:newDate,p_request_id:moveRequest.current,p_preferred_serial:null});
       setSaving(false);
       if(error){showToast('That date is unavailable or already booked. Your original appointment is unchanged.','error');return;}
       showToast('Appointment rescheduled. Open Track Queue for the new serial.','success');setRescheduleApp(null);retry();
@@ -340,9 +338,9 @@ export const Appointments: React.FC<AppointmentsProps> = ({ onNavigate, override
                <BookingDatePicker label="New appointment date" value={newDate} min={clinicDate()} onChange={setNewDate} />
                {moveLoading && <p role="status">Loading available times…</p>}
                {moveError && <p role="alert">{moveError}</p>}
-               {newDate && !moveLoading && !moveError && fixedSlots && <label className="block">New time slot<select aria-label="New time slot" value={newSlot} onChange={e=>setNewSlot(e.target.value)} className="block border rounded p-2 w-full"><option value="">Choose an available time</option>{moveSlots.map(s=><option key={s.serial} value={s.serial} disabled={s.unavailable}>{s.time} · Slot {s.serial}{s.unavailable?' · Unavailable':''}</option>)}</select>{!moveSlots.some(s=>!s.unavailable) && <p>No available times on this date.</p>}</label>}
                <p className="text-sm">Your new serial is assigned when the change succeeds. The previous booking stays in history as rescheduled.</p>
-               <button disabled={saving || !newDate || moveLoading || !!moveError || (fixedSlots && !newSlot)} onClick={reschedule} className="rounded bg-primary-600 text-white p-3">{saving?'Saving…':'Confirm new date'}</button>
+               <p className="text-sm">Your new serial and estimated time are assigned in booking order. No time selection is needed.</p>{moveFull && <p role="alert">This session is full. Choose another date.</p>}
+               <button disabled={saving || !newDate || moveLoading || !!moveError || moveFull || newDate===rescheduleApp.date} onClick={reschedule} className="rounded bg-primary-600 text-white p-3">{saving?'Saving…':'Confirm new date'}</button>
                <button disabled={saving} onClick={()=>setRescheduleApp(null)} className="p-3">Keep original appointment</button>
             </div>
          </div>}

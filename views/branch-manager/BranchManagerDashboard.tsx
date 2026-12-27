@@ -6,7 +6,7 @@ import { AdminLayout, AdminNavItem } from '../../components/layout/AdminLayout';
 
 export const BranchManagerDashboard: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavigate }) => {
   const { logout, profile } = useAuth();
-  const { loading, branch, hospital, roster, sectors, doctorRequests, stats, approveRequest, rejectRequest, createSector } = useBranchManagerData();
+  const { loading, loadError, refreshData, branch, hospital, roster, sectors, doctorRequests, stats, approveRequest, rejectRequest, createSector } = useBranchManagerData();
   const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'REQUESTS' | 'ROSTER' | 'SECTORS'>('OVERVIEW');
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectNote, setRejectNote] = useState('');
@@ -17,14 +17,14 @@ export const BranchManagerDashboard: React.FC<{ onNavigate: (path: string) => vo
 
   const handleApprove = async (id: string) => {
     setSaving(true);
-    await approveRequest(id);
+    const result=await approveRequest(id);if(!result.success)alert(result.error);
     setSaving(false);
   };
 
   const handleReject = async (id: string) => {
     if (!rejectNote.trim()) { alert('Please provide a reason.'); return; }
     setSaving(true);
-    await rejectRequest(id, rejectNote);
+    const result=await rejectRequest(id, rejectNote);if(!result.success){alert(result.error);setSaving(false);return;}
     setSaving(false);
     setRejectingId(null);
     setRejectNote('');
@@ -34,7 +34,7 @@ export const BranchManagerDashboard: React.FC<{ onNavigate: (path: string) => vo
     e.preventDefault();
     if (!newSector.trim()) return;
     setSaving(true);
-    await createSector(newSector.trim());
+    const result=await createSector(newSector.trim());if(!result.success){alert(result.error);setSaving(false);return;}
     setSaving(false);
     setNewSector('');
   };
@@ -48,6 +48,7 @@ export const BranchManagerDashboard: React.FC<{ onNavigate: (path: string) => vo
     );
   }
 
+  if(loadError)return <p role="alert" className="p-8">{loadError}<button onClick={()=>void refreshData()} className="ml-3 underline">Retry</button></p>;
   if (!branch) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] text-center px-4">

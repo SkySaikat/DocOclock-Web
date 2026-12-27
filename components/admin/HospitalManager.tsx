@@ -210,7 +210,7 @@ export const HospitalManager: React.FC = () => {
                       {/* Assign Admin Form */}
                       {showAssignAdmin === h.id && (
                         <form onSubmit={handleAssignAdmin} className="bg-white rounded-xl p-4 border border-medical-100 space-y-3">
-                          <p className="text-xs font-black text-medical-600 uppercase tracking-widest">Assign Hospital Admin</p>
+                          <p className="text-xs font-black text-medical-600 uppercase tracking-widest">Create Hospital Admin</p><p className="text-sm text-ink-500">Use a new account email. Existing accounts are never overwritten. Confirm the recipient and share the initial password privately.</p>
                           <div className="grid grid-cols-2 gap-3">
                             <div>
                               <label className={labelCls}>Full Name</label>
@@ -222,7 +222,7 @@ export const HospitalManager: React.FC = () => {
                             </div>
                             <div>
                               <label className={labelCls}>Password</label>
-                              <input required type="password" className={inputCls} placeholder="Min 8 chars" value={adminForm.password} onChange={e => setAdminForm(p => ({ ...p, password: e.target.value }))} />
+                              <input required type="password" className={inputCls} minLength={12} placeholder="At least 12 characters" value={adminForm.password} onChange={e => setAdminForm(p => ({ ...p, password: e.target.value }))} />
                             </div>
                           </div>
                           <div className="flex gap-2">

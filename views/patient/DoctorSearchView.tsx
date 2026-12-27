@@ -35,6 +35,7 @@ export const DoctorSearchView: React.FC<DoctorSearchViewProps> = ({
     // department; a plain category string (older entry points) keeps using the Type dropdown.
     const [filter, setFilter] = useState<DoctorFilter | null>(() => decodeFilter(initialFilter));
     const [selectedType, setSelectedType] = useState(query.get('type') || (initialFilter === 'All' || decodeFilter(initialFilter) ? 'All' : initialFilter));
+    const [categoriesOpen,setCategoriesOpen] = useState(false);
     const resultsRef = useRef<HTMLDivElement>(null);
     const [selectedExperience, setSelectedExperience] = useState(Math.max(0,Math.min(EXPERIENCE_BANDS.length-1,Math.floor(Number(query.get('experience')))||0)));
     const [isTypeOpen, setIsTypeOpen] = useState(false);
@@ -97,6 +98,12 @@ export const DoctorSearchView: React.FC<DoctorSearchViewProps> = ({
         <div className="mx-auto flex w-full max-w-[1312px] flex-col gap-6 px-4 py-8 font-display md:px-6 md:py-12">
             <h1 className="text-[28px] font-normal leading-[normal] text-content-primary md:text-ds-h36">Find a Doctor</h1>
 
+            <section className="overflow-hidden rounded-2xl border border-ink-200 bg-white">
+                <button type="button" aria-expanded={categoriesOpen} aria-controls="doctor-categories" onClick={()=>setCategoriesOpen(v=>!v)} className="flex min-h-16 w-full items-center justify-between gap-4 px-5 py-4 text-left hover:bg-primary-50/50">
+                    <span><span className="block text-base font-semibold text-ink-800">Departments & symptoms</span><span className="mt-0.5 block text-sm text-ink-500">{filter?getFilterLabel(filter):'Browse categories to narrow your doctor search'}</span></span>
+                    <ChevronDown size={20} className={`shrink-0 transition-transform ${categoriesOpen?'rotate-180':''}`} />
+                </button>
+                {categoriesOpen && <div id="doctor-categories" className="border-t border-ink-100 p-4 md:p-6">
             <DepartmentPicker
                 expandable
                 selected={filter}
@@ -105,9 +112,12 @@ export const DoctorSearchView: React.FC<DoctorSearchViewProps> = ({
                     setFilter(same ? null : f);
                     setSelectedType('All');
                     setPage(1);
+                    setCategoriesOpen(false);
                     if (!same) requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
                 }}
             />
+                </div>}
+            </section>
 
             <div ref={resultsRef} className="scroll-mt-28" />
             {filter && (
@@ -155,11 +165,11 @@ export const DoctorSearchView: React.FC<DoctorSearchViewProps> = ({
                 </label>
             </div>
 
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
                 <p className="text-ds-paragraph text-content-primary" aria-live="polite">
                     {isLoading ? 'Finding doctors...' : directoryError ? 'Directory unavailable' : sorted.length===1 ? '1 doctor found' : `${sorted.length} doctors found · Showing ${from}-${to}`}
                 </p>
-                <div ref={sortMenu.ref} className="relative">
+                <div ref={sortMenu.ref} className="relative shrink-0">
                     <button type="button" aria-haspopup="menu" aria-expanded={sortMenu.open} onClick={() => sortMenu.setOpen(o => !o)} className="flex h-12 items-center gap-6 rounded-full border border-ink-100 px-3 text-ds-paragraph text-content-primary">
                         {SORTS.find(o => o.id === sortBy)?.label} <ChevronDown size={18} />
                     </button>

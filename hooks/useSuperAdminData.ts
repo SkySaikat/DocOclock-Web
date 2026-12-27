@@ -1,3 +1,4 @@
+import {createHospitalAccount} from '../utils/hospitalAccounts';
 import { PROFILE_FIELDS } from '../utils/profileFields';
 import { useState, useCallback, useEffect } from 'react';
 import { supabase } from '../supabase';
@@ -262,22 +263,7 @@ export const useSuperAdminData = () => {
 
   const assignHospitalAdmin = async (hospitalId: string, email: string, fullName: string, password: string) => {
     try {
-      const hashed = await bcrypt.hash(password, 10);
-      // Create or update profile as HOSPITAL_ADMIN
-      const { data: existing } = await supabase.from('profiles').select('id').eq('email', email).maybeSingle();
-      let adminId: string;
-      if (existing) {
-        const { error } = await supabase.from('profiles').update({ role: 'HOSPITAL_ADMIN', registration_status: 'approved', full_name: fullName, password: hashed }).eq('id', existing.id);
-        if (error) throw error;
-        adminId = existing.id;
-      } else {
-        const { data, error } = await supabase.from('profiles').insert([{ full_name: fullName, email, role: 'HOSPITAL_ADMIN', password: hashed, registration_status: 'approved' }]).select('id').single();
-        if (error) throw error;
-        adminId = data.id;
-      }
-      // Link hospital to this admin
-      const { error: linkErr } = await supabase.from('hospitals').update({ owner_id: adminId }).eq('id', hospitalId);
-      if (linkErr) throw linkErr;
+      await createHospitalAccount({hospitalId,role:'HOSPITAL_ADMIN',email,name:fullName,password});
       await fetchAllHospitals();
       return { success: true };
     } catch (error: any) {

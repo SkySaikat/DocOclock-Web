@@ -29,6 +29,22 @@ try{
  assert.equal(outcomes.filter(r=>r.code===0).length,1);assert.match(outcomes.find(r=>r.code!==0).err,/Booking limit reached|slot is no longer available/);
  assert.equal(await sql('select count(*) from public.appointments'), '1');
  console.log('PASS: two independent PostgreSQL sessions race for the final place; exactly one booking commits and the other receives a capacity error.');
+ const owner='72000000-0000-4000-8000-000000000001',hospital='72000000-0000-4000-8000-000000000002',hc='72000000-0000-4000-8000-000000000003';
+ await sql(`insert into auth.users(id,email,email_confirmed_at) values('${owner}','hospital-race@example.test',now());
+ insert into public.profiles(id,auth_user_id,email,full_name,role,registration_status) values('${owner}','${owner}','hospital-race@example.test','Fictional Hospital Owner','HOSPITAL_ADMIN','approved');
+ insert into public.hospitals(id,owner_id,name,address) values('${hospital}','${owner}','Fictional removal race','Local only');
+ insert into public.doctor_hospitals(doctor_id,hospital_id,is_active) values('${d}','${hospital}',true);
+ insert into public.chambers(id,doctor_id,hospital_name,address,consultation_fee,daily_booking_limit,linked_hospital_id) values('${hc}','${d}','Fictional removal race','Local',500,1,'${hospital}');
+ insert into public.schedules(chamber_id,day_of_week,start_time,end_time,max_patients) select '${hc}',x::text,'17:00','18:00',1 from generate_series(0,6) x;`);
+ const removal=`begin;set local role authenticated;select set_config('request.jwt.claim.sub','${owner}',true);select public.hospital_remove_member('${hospital}','${d}');select pg_sleep(0.3);commit;`;
+ const concurrentBooking=`begin;set local role authenticated;select set_config('request.jwt.claim.sub','${p1}',true);select public.book_appointment('${hc}',(now() at time zone 'Asia/Dhaka')::date+2,gen_random_uuid());select pg_sleep(0.3);commit;`;
+ const pair=await Promise.all([run('psql',['-X','-v','ON_ERROR_STOP=1','-At'],removal),run('psql',['-X','-v','ON_ERROR_STOP=1','-At'],concurrentBooking)]);
+ assert.equal(pair.filter(r=>r.code===0).length,1);
+ assert.match(pair.find(r=>r.code!==0).err,/active hospital appointments|Chamber unavailable|no longer accepting/);
+ const active=await sql(`select is_active from public.doctor_hospitals where doctor_id='${d}' and hospital_id='${hospital}'`);
+ assert.equal(await sql(`select count(*) from public.appointments where hospital_id='${hc}'`),active==='t'?'1':'0');
+ console.log('PASS: hospital removal versus concurrent booking leaves either one protected active booking or a removed doctor with no new booking.');
+
 }finally{
  if(started)await run('pg_ctl',['-D',join(root,'data'),'-m','fast','-w','stop']);
  await rm(root,{recursive:true,force:true});

@@ -1,3 +1,4 @@
+import {HospitalAccounts} from '../../components/hospital-admin/HospitalAccounts';
 import React, { useState } from 'react';
 import { Building2, ActivitySquare, Users, Star, FileText, GitBranch, Tag, Clock, Check, X, Plus, Stethoscope, MapPin, Mail } from 'lucide-react';
 import { useAuth } from '../../AuthContext';
@@ -9,15 +10,15 @@ import { RosterManager } from '../../components/hospital-admin/RosterManager';
 import { ReviewMonitor } from '../../components/hospital-admin/ReviewMonitor';
 import { AdminPrescriptionViewer } from '../../components/admin/AdminPrescriptionViewer';
 
-type TabType = 'ANALYTICS' | 'ROSTER' | 'BRANCHES' | 'SECTORS' | 'REQUESTS' | 'REVIEWS' | 'PRESCRIPTIONS';
+type TabType = 'ACCOUNTS' | 'ANALYTICS' | 'ROSTER' | 'BRANCHES' | 'SECTORS' | 'REQUESTS' | 'REVIEWS' | 'PRESCRIPTIONS';
 
 export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavigate }) => {
   const { logout, profile } = useAuth();
   const {
-    loading, hospital, roster, branches, sectors, doctorRequests, stats, analytics, reviews,
+    loading, loadError, hospital, roster, branches, sectors, doctorRequests, stats, analytics, reviews,
     searchResults, searchDoctors, addDoctorToRoster,
     createBranch, assignBranchManager, createSector,
-    approveRequest, rejectRequest,
+    approveRequest, rejectRequest, refreshData,
   } = useHospitalAdminData();
 
   const [activeTab, setActiveTab] = useState<TabType>('ANALYTICS');
@@ -41,14 +42,14 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
 
   const handleApproveRequest = async (id: string) => {
     setSaving(true);
-    await approveRequest(id);
+    const result=await approveRequest(id);if(!result.success)alert(result.error);
     setSaving(false);
   };
 
   const handleRejectRequest = async (id: string) => {
     if (!rejectNote.trim()) { alert('Please provide a reason.'); return; }
     setSaving(true);
-    await rejectRequest(id, rejectNote);
+    const result=await rejectRequest(id, rejectNote);if(!result.success){alert(result.error);setSaving(false);return;}
     setSaving(false);
     setRejectingId(null);
     setRejectNote('');
@@ -95,6 +96,8 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
     );
   }
 
+  if(loadError)return <div role="alert" className="p-8">{loadError}<button onClick={()=>void refreshData()} className="ml-3 underline">Retry</button></div>;
+
   if (!hospital) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] text-center px-4">
@@ -108,6 +111,7 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
 
   const navItems: AdminNavItem[] = [
     { id: 'ANALYTICS',    label: 'Analytics',      icon: ActivitySquare },
+    { id:'ACCOUNTS', label:'Accounts', icon:Users },
     { id: 'ROSTER',       label: 'Roster',         icon: Users,     badge: roster.length },
     { id: 'BRANCHES',     label: 'Branches',       icon: GitBranch, badge: branches.length },
     { id: 'SECTORS',      label: 'Sectors',        icon: Tag,       badge: sectors.length },
@@ -128,6 +132,7 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
       onNavigateNotification={onNavigate}
     >
         <div className="space-y-8">
+          {activeTab === 'ACCOUNTS' && <HospitalAccounts hospitalId={hospital.id} branches={branches} onChange={()=>void refreshData()} />}
           {activeTab === 'ANALYTICS' && <HospitalAnalytics stats={stats} analytics={analytics} />}
 
           {activeTab === 'ROSTER' && (
@@ -194,7 +199,7 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
                           <div className="grid grid-cols-2 gap-3">
                             <div><label className={labelCls}>Full Name</label><input required className={inputCls} placeholder="Manager name" value={managerForm.full_name} onChange={e => setManagerForm(p => ({ ...p, full_name: e.target.value }))} /></div>
                             <div><label className={labelCls}>Email</label><input required type="email" className={inputCls} placeholder="manager@hospital.com" value={managerForm.email} onChange={e => setManagerForm(p => ({ ...p, email: e.target.value }))} /></div>
-                            <div><label className={labelCls}>Password</label><input required type="password" className={inputCls} placeholder="Min 8 chars" value={managerForm.password} onChange={e => setManagerForm(p => ({ ...p, password: e.target.value }))} /></div>
+                            <div><label className={labelCls}>Password</label><input required type="password" className={inputCls} minLength={12} placeholder="At least 12 characters" value={managerForm.password} onChange={e => setManagerForm(p => ({ ...p, password: e.target.value }))} /></div>
                           </div>
                           <div className="flex gap-2">
                             <button type="submit" disabled={saving} className="px-4 py-2 bg-medical-500 text-white text-xs font-black rounded-ds-sm disabled:opacity-50">{saving ? 'Saving...' : 'Assign'}</button>

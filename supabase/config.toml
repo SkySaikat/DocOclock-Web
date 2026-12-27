@@ -9,3 +9,6 @@ verify_jwt = true
 [functions.serial-payment-ipn]
 # Gateway callback uses the provider validation API and a server-only settlement RPC.
 verify_jwt = false
+
+[functions.hospital-account]
+verify_jwt = true

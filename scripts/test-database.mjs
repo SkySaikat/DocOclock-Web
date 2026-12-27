@@ -1,3 +1,4 @@
+import {testHospitalAccounts} from './test-hospital-accounts.mjs';
 import {testUpdatedModel} from './test-updated-model.mjs';
 import {PGlite} from '@electric-sql/pglite';
 import {readFile,readdir} from 'node:fs/promises';
@@ -128,7 +129,7 @@ await asRole('authenticated',patient);
 for(let i=1;i<=4;i++) {
  const id=`30000000-0000-0000-0000-${String(i).padStart(12,'0')}`;
  const a=(await db.query("select public.book_appointment($1,$2,$3,'QA Capacity',null,null,1,'01300000001') as a",[tiny,date,id])).rows[0].a;
- assert.equal(a.booking_slot_number,1);assert.equal(a.serial_number,i);assert.equal(a.appointment_time,'17:00');
+ assert.equal(a.booking_slot_number,1);assert.equal(a.serial_number,i);assert.equal(a.appointment_time,`17:${String((i-1)*15).padStart(2,'0')}`);
  await db.query('select public.cancel_appointment($1)',[a.id]);
  const free=(await db.query('select public.booking_availability($1,$2) as a',[tiny,date])).rows[0].a;
  assert.equal(free.count,0);assert.deepEqual(free.takenSerials,[]);
@@ -137,12 +138,19 @@ for(let i=1;i<=4;i++) {
 // Evening QC: elapsed times are rejected even when called directly, and walk-ins are atomic.
 await asRole('postgres');
 const elapsedChamber='10000000-0000-0000-0000-000000000098';
-await db.exec(`insert into public.chambers(id,doctor_id,hospital_name,address,consultation_fee,daily_booking_limit,consultation_duration_minutes) values('${elapsedChamber}','${doctor}','QA elapsed fixture','Test',500,1,1);
-insert into public.schedules(chamber_id,day_of_week,start_time,end_time,max_patients) select '${elapsedChamber}',x::text,'00:00','23:59',1 from generate_series(0,6) x;`);
+await db.exec(`insert into public.chambers(id,doctor_id,hospital_name,address,consultation_fee,daily_booking_limit,consultation_duration_minutes) values('${elapsedChamber}','${doctor}','QA automatic serial fixture','Test',500,2,1);
+insert into public.schedules(chamber_id,day_of_week,start_time,end_time,max_patients) select '${elapsedChamber}',x::text,'00:00','23:59',2 from generate_series(0,6) x;`);
 const today=(await db.query("select (now() at time zone 'Asia/Dhaka')::date::text as d")).rows[0].d;
 await asRole('authenticated',patient);
-await assert.rejects(db.query("select public.book_appointment($1,$2,$3,'QC elapsed',null,null,1,'01300000001')",[elapsedChamber,today,'40000000-0000-0000-0000-000000000001']),/time has passed|session has ended/);
-await assert.rejects(db.query("select public.book_appointment($1,$2,$3,'QC elapsed',null,null,null,'01300000001')",[elapsedChamber,today,'40000000-0000-0000-0000-000000000002']),/No future time slots|session has ended/);
+const autoFirst=(await db.query("select public.book_appointment($1,$2,$3,'QC auto first',null,null,99,'01300000001') a",[elapsedChamber,date,'40000000-0000-0000-0000-000000000001'])).rows[0].a;
+const autoSecond=(await db.query("select public.book_appointment($1,$2,$3,'QC auto second',null,null,1,'01300000001') a",[elapsedChamber,date,'40000000-0000-0000-0000-000000000002'])).rows[0].a;
+assert.equal(autoFirst.serial_number,1);assert.equal(autoFirst.appointment_time,'00:00');
+assert.equal(autoSecond.serial_number,2);assert.equal(autoSecond.appointment_time,'00:01');
+assert.equal(autoSecond.booking_slot_number,2,'a client cannot choose an earlier serial or time');
+await assert.rejects(db.query('select public.reschedule_appointment($1,$2,$3,99)',[autoFirst.id,date,'40000000-0000-0000-0000-000000000099']),/different date/);
+await db.query('select public.cancel_appointment($1)',[autoFirst.id]);
+const autoThird=(await db.query("select public.book_appointment($1,$2,$3,'QC auto third',null,null,1,'01300000001') a",[elapsedChamber,date,'40000000-0000-0000-0000-000000000098'])).rows[0].a;
+assert.equal(autoThird.serial_number,3);assert.equal(autoThird.booking_slot_number,1);assert.equal(autoThird.appointment_time,'00:02','reused capacity never jumps ahead of an earlier booking');
 const walkRequest='40000000-0000-0000-0000-000000000003';
 const walk=()=>db.query("select public.register_walk_in($1,$2,'QA Walk In','01300000000',30,'Other',null) as a",[chamber,walkRequest]);
 await assert.rejects(walk(),/Not authorized/);
@@ -160,7 +168,7 @@ await asRole('authenticated',other);
 const movedWithSlot=(await db.query('select public.reschedule_appointment($1,$2,$3,2) as a',[moved.id,date,'40000000-0000-0000-0000-000000000004'])).rows[0].a;
 assert.equal(movedWithSlot.booking_slot_number,2);
 assert.equal((await db.query('select cancelled_by from public.appointments where id=$1',[moved.id])).rows[0].cancelled_by,'rescheduled');
-console.log('PASS: elapsed-slot rejection, staff-only validated/idempotent walk-in → consultation → prescription → completion, reschedule slot and history labels.');
+console.log('PASS: automatic serial/time order, ignored client slot selection, staff-only validated/idempotent walk-in → consultation → prescription → completion, reschedule slot and history labels.');
 await db.exec('reset role');
 
 // Expiry is persisted, scoped on reads, idempotent, and does not end in-progress care.
@@ -198,5 +206,6 @@ await assert.rejects(book('50000000-0000-0000-0000-000000000001','QA Demo Guard'
 await db.exec('reset role');
 console.log('PASS: sample listing exclusion, direct booking rejection, and no self-publishing privilege.');
 await testUpdatedModel(db,asRole,{patient,other,doctor,chamber,assistant,today,date,later});
+await testHospitalAccounts(db,asRole);
 await db.close();
 console.log('PASS: anonymous isolation, private profiles, role escalation denial, cross-patient isolation, queue redaction, idempotency, duplicates, serial allocation, cancellation notifications, consultation transitions prescription atomicity/isolation, paid-status authorization, reschedule rollback, and rate-limit boundaries/privileges.');

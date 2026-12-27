@@ -4,6 +4,8 @@ Source: `dococlock-updated-model-draft-2026-12-24.pdf`, all nine pages. Work per
 
 **Nothing was committed, pushed, deployed, or applied to a remote database.** All database writes in this work used fictional data in disposable local PostgreSQL/PGlite databases. Normal builds remain separate from the explicitly marked mock preview.
 
+> Update: [December 27 changes](HOSPITAL-ONBOARDING-2026-12-27.md) replace patient time-slot selection with automatic serial/time assignment and add hospital account management. The original slot-selection acceptance notes below describe the earlier version.
+
 ## Implemented behavior
 
 - Stable public serials and independent queue positions. Walk-ins join behind waiting bookings. Explicit priority requires a reason and notifies displaced account holders. A cancelled capacity place can be reused without reusing its historical serial.

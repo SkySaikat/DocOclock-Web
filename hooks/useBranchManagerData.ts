@@ -4,6 +4,7 @@ import { useAuth } from '../AuthContext';
 
 export const useBranchManagerData = () => {
   const { profile } = useAuth();
+  const [loadError,setLoadError]=useState('');
   const [loading, setLoading] = useState(true);
   const [branch, setBranch] = useState<any | null>(null);
   const [hospital, setHospital] = useState<any | null>(null);
@@ -27,22 +28,12 @@ export const useBranchManagerData = () => {
       setBranch(branchData);
       setHospital(branchData.hospital);
 
-      // 2. Parallel fetches
-      const [rosterData, sectorData, requestData] = await Promise.all([
-        supabase.from('doctor_hospitals').select(`
-          doctor_id, sector_id,
-          profiles:doctor_id (id, full_name, specialty, phone, image_url, rating, bmdc_number)
-        `).eq('branch_id', profile.branch_id),
-
-        supabase.from('hospital_sectors').select('*').eq('branch_id', profile.branch_id).order('name'),
-
-        supabase.from('chamber_requests').select(`
-          *,
-          doctor:doctor_id (id, full_name, specialty, email, bmdc_number, image_url),
-          sector:sector_id (id, name)
-        `).eq('branch_id', profile.branch_id).eq('status', 'pending').order('created_at', { ascending: false }),
-      ]);
-
+      const {data:workspace,error}=await supabase.rpc('hospital_workspace',{p_hospital:branchData.hospital_id,p_branch:branchData.id});
+      if(error)throw error;
+      const rosterData={data:workspace.roster},requestData={data:workspace.requests};
+      const sectorData=await supabase.from('hospital_sectors').select('*').eq('branch_id',branchData.id).order('name');
+      if(sectorData.error)throw sectorData.error;
+      setLoadError('');
       setSectors(sectorData.data || []);
       setDoctorRequests(requestData.data || []);
 
@@ -50,10 +41,7 @@ export const useBranchManagerData = () => {
       const doctorIds = doctors.map((d: any) => d.id);
 
       if (doctorIds.length > 0) {
-        const { count: visitsCount } = await supabase
-          .from('appointments')
-          .select('*', { count: 'exact', head: true })
-          .in('doctor_id', doctorIds);
+        const visitsCount=workspace.activity.length;
 
         const rosterRows = rosterData.data || [];
         const rosterWithMeta = rosterRows.map((r: any) => ({
@@ -72,7 +60,7 @@ export const useBranchManagerData = () => {
         setStats({ totalDoctors: 0, pendingRequests: requestData.data?.length || 0, totalVisits: 0 });
       }
     } catch (error) {
-      console.error('Failed to load branch manager data', error);
+      setLoadError('Branch data could not load. Please retry.');
     } finally {
       setLoading(false);
     }
@@ -83,32 +71,8 @@ export const useBranchManagerData = () => {
       const req = doctorRequests.find(r => r.id === requestId);
       if (!req) throw new Error('Request not found');
 
-      await supabase.from('chamber_requests').update({
-        status: 'approved',
-        reviewed_by: profile?.id,
-        reviewed_at: new Date().toISOString(),
-      }).eq('id', requestId);
-
-      await supabase.from('chambers').insert([{
-        doctor_id: req.doctor_id,
-        hospital_name: hospital?.name || '',
-        address: branch?.address || '',
-        consultation_fee: req.proposed_fee || 1000,
-        linked_hospital_id: hospital?.id,
-        branch_id: branch?.id,
-        sector_id: req.sector_id || null,
-        request_id: requestId,
-        status: 'active',
-      }]);
-
-      await supabase.from('doctor_hospitals').upsert([{
-        doctor_id: req.doctor_id,
-        hospital_id: hospital?.id,
-        branch_id: branch?.id,
-        sector_id: req.sector_id || null,
-        is_active: true,
-      }], { onConflict: 'doctor_id,hospital_id' });
-
+      const {error}=await supabase.rpc('review_hospital_request',{p_request:requestId,p_approve:true});
+      if(error)throw error;
       await fetchData();
       return { success: true };
     } catch (error: any) {
@@ -118,12 +82,8 @@ export const useBranchManagerData = () => {
 
   const rejectRequest = async (requestId: string, note: string) => {
     try {
-      await supabase.from('chamber_requests').update({
-        status: 'rejected',
-        note,
-        reviewed_by: profile?.id,
-        reviewed_at: new Date().toISOString(),
-      }).eq('id', requestId);
+      const {error}=await supabase.rpc('review_hospital_request',{p_request:requestId,p_approve:false,p_note:note});
+      if(error)throw error;
       await fetchData();
       return { success: true };
     } catch (error: any) {
@@ -148,7 +108,7 @@ export const useBranchManagerData = () => {
   useEffect(() => { fetchData(); }, [fetchData]);
 
   return {
-    loading,
+    loading, loadError,
     branch,
     hospital,
     roster,
