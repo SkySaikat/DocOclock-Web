@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import { AccountRecovery } from './views/patient/AccountRecovery';
 import './index.css';
 
 import { AuthProvider } from './AuthContext';
@@ -17,13 +18,13 @@ const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
     <ErrorBoundary>
-      <ThemeProvider>
+      {window.location.pathname.replace(/\/$/, '') === '/reset-password' ? <main className="min-h-screen bg-page py-12"><AccountRecovery reset /></main> : <ThemeProvider>
         <AuthProvider>
           <ToastProvider>
             <App />
           </ToastProvider>
         </AuthProvider>
-      </ThemeProvider>
+      </ThemeProvider>}
     </ErrorBoundary>
   </React.StrictMode>
 );

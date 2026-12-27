@@ -6,20 +6,44 @@ import {LiveQueuePreview} from '../components/landing/LiveQueuePreview';
 const mocks=vi.hoisted(()=>({doctors:[{id:'doctor',name:'Dr. Local Test',specialty:'Neurology',experienceYears:5,chambers:[],rating:0}]}));
 vi.mock('../storage',()=>({fetchDoctors:vi.fn(async()=>mocks.doctors),getCachedDoctors:()=>mocks.doctors}));
 vi.mock('../components/ui/DoctorCard',()=>({DoctorCard:({doctor}:any)=><p>{doctor.name}</p>}));
+import {DoctorPanelMock} from '../views/patient/Home';
+vi.mock('../supabase',()=>({supabase:{}}));
 import {DoctorSearchView} from '../views/patient/DoctorSearchView';
 afterEach(()=>{cleanup();vi.useRealTimers();vi.unstubAllGlobals();window.history.replaceState({},'','/');});
 const motion=(reduced=false)=>vi.stubGlobal('matchMedia',()=>({matches:reduced,addEventListener:vi.fn(),removeEventListener:vi.fn()}));
 describe('homepage queue preview',()=>{
- it('advances the queue while keeping the patient serial fixed, and can pause',()=>{
+ it('plays the booking walkthrough and lets a visitor take over',()=>{
   motion();vi.useFakeTimers();const view=render(<LiveQueuePreview/>);
-  expect(view.getByText('Booking confirmed')).toBeTruthy();
-  act(()=>vi.advanceTimersByTime(4500));expect(view.getByText('Your queue is moving')).toBeTruthy();expect(view.getByText('07')).toBeTruthy();
-  fireEvent.click(view.getByRole('button',{name:'Pause queue preview'}));act(()=>vi.advanceTimersByTime(9000));expect(view.getByText('Your queue is moving')).toBeTruthy();
-  fireEvent.click(view.getByRole('button',{name:'Next'}));expect(view.getByText('You’re next')).toBeTruthy();
+  expect(view.getByRole('heading',{name:'Find your doctor'})).toBeTruthy();
+  act(()=>vi.advanceTimersByTime(4500));
+  expect(view.getByRole('heading',{name:'Review your visit'})).toBeTruthy();
+  fireEvent.click(view.getByRole('button',{name:'Confirm booking'}));
+  act(()=>vi.advanceTimersByTime(9000));
+  expect(view.getByRole('heading',{name:'Booking confirmed'})).toBeTruthy();
+  fireEvent.click(view.getByRole('button',{name:'Track my serial'}));
+  expect(view.getByRole('heading',{name:'You’re next'})).toBeTruthy();
+  expect(view.getByText('07')).toBeTruthy();
+  fireEvent.click(view.getByRole('button',{name:'Play booking demo'}));
+  act(()=>vi.advanceTimersByTime(4500));
+  expect(view.getByRole('heading',{name:'Find your doctor'})).toBeTruthy();
  });
- it('does not auto-animate with reduced motion',()=>{
-  motion(true);vi.useFakeTimers();const view=render(<LiveQueuePreview/>);act(()=>vi.advanceTimersByTime(18000));expect(view.getByText('Booking confirmed')).toBeTruthy();
+ it('offers manual steps with reduced motion',()=>{
+  motion(true);vi.useFakeTimers();const view=render(<LiveQueuePreview/>);
+  act(()=>vi.advanceTimersByTime(18000));
+  expect(view.getByRole('heading',{name:'Find your doctor'})).toBeTruthy();
+  fireEvent.click(view.getByRole('button',{name:'Book appointment'}));
+  expect(view.getByRole('heading',{name:'Review your visit'})).toBeTruthy();
  });
+});
+it('switches doctor preview tabs by pointer and keyboard',()=>{
+ const view=render(<DoctorPanelMock/>);
+ fireEvent.click(view.getByRole('tab',{name:'Queue'}));
+ expect(view.getByRole('tabpanel',{name:'Queue'}).textContent).toContain('Up next');
+ fireEvent.keyDown(view.getByRole('tab',{name:'Queue'}),{key:'ArrowRight'});
+ expect(view.getByRole('tabpanel',{name:'Appointments'}).textContent).toContain('4:45 PM');
+ expect(document.activeElement).toBe(view.getByRole('tab',{name:'Appointments'}));
+ fireEvent.click(view.getByRole('tab',{name:'Overview'}));
+ expect(view.getByText('Welcome, Dr. Rahman')).toBeTruthy();
 });
 it('shows doctors immediately with categories collapsed, preserving filters in the URL',async()=>{
  window.history.replaceState({},'','/patient/doctors?filter=dept:7');

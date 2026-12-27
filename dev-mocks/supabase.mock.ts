@@ -54,3 +54,10 @@ if (typeof window !== 'undefined') {
     meta: TABLE_META,
   };
 }
+
+export const getRecoveryAuth = () => ({
+  resetPasswordForEmail: async () => ({error: new Error('Recovery emails are unavailable in the local mock preview.')}),
+  exchangeCodeForSession: async () => ({data: {session: null, user: null}, error: new Error('Mock preview')}),
+  verifyOtp: auth.verifyOtp,
+  setSession: auth.setSession,
+});

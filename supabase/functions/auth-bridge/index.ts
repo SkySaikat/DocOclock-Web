@@ -35,7 +35,11 @@ Deno.serve(async req => {
     }
     if(action==='recovery') {
       // Response never reveals account existence; Supabase delivers the email.
-      if(identifier.includes('@')) await publicClient().auth.resetPasswordForEmail(identifier,{redirectTo:`${allowedOrigins[0]}/reset-password`});
+      if(identifier.includes('@')) {
+        const {error} = await publicClient().auth.resetPasswordForEmail(identifier,{redirectTo:`${origin || allowedOrigins[0]}/reset-password`});
+        if(error?.status === 429) return reply({error:'Too many requests. Please wait before trying again.'},429);
+        if(error && (error.status == null || error.status >= 500)) return reply({error:'Recovery email is temporarily unavailable. Please try again.'},503);
+      }
       return reply({success:true});
     }
     if(action==='google') {

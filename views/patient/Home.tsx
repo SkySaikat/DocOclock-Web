@@ -161,10 +161,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, onSelectDoctor, userRole
 
    return (
       <div className="dc-landing min-h-screen bg-page font-display text-ink-800">
-         {/* HERO — Figma 80:1755 (1460 x 915). The navbar floats over the photo (hero starts at y = 0). */}
-         {/* HERO — split layout: headline + CTAs left, static "what you see after booking" preview right. Pure markup, no images
-             or fetches, so it paints immediately. Theme tokens only (primary-*), so Super Admin → Branding recolours it. */}
-         <section className="w-full bg-white pt-28 pb-16 md:pt-36 md:pb-24">
+         <section className="w-full overflow-hidden bg-gradient-to-b from-white via-white to-primary-50/35 pb-12 pt-28 md:pb-16 md:pt-32">
             <div className={`mx-auto grid items-center gap-12 lg:grid-cols-2 lg:gap-16 ${SECTION}`}>
                <div className="flex flex-col items-start">
                   <div className="mb-6 flex flex-wrap gap-3">
@@ -180,7 +177,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate, onSelectDoctor, userRole
                      <span className="text-primary-500">Book smart.</span><br />
                      Walk right in.
                   </h1>
-                  <p className="mt-6 max-w-[520px] text-[17px] leading-[1.7] text-ink-500 md:text-[19px]">
+                  <p className="mt-6 max-w-[520px] text-[17px] leading-[1.7] text-content-secondary md:text-[19px]">
                      Dococlock connects you to doctors — book online, get a serial, and track your queue in real time. No more standing outside chambers for hours.
                   </p>
                   <div className="mt-9 flex flex-wrap gap-3">
@@ -612,7 +609,17 @@ const PanelMockup: React.FC<{ panel: number }> = ({ panel }) => {
    return <QueuePanelMock />;
 };
 
-const DoctorPanelMock: React.FC = () => {
+const doctorTabs = ['Overview', 'Queue', 'Appointments'] as const;
+const sampleVisits = [
+   { serial: 15, name: 'Ayesha K.', time: '4:30 PM', status: 'In consultation' },
+   { serial: 16, name: 'Rahim U.', time: '4:45 PM', status: 'Up next' },
+   { serial: 17, name: 'Mira A.', time: '5:00 PM', status: 'Waiting' },
+];
+
+export const DoctorPanelMock: React.FC = () => {
+   const [tab, setTab] = useState(0);
+   const tabId = React.useId();
+   const tabButtons = useRef<(HTMLButtonElement | null)[]>([]);
    const today = 24;
    const month = 412;
    const done = 14 / 24;
@@ -620,11 +627,29 @@ const DoctorPanelMock: React.FC = () => {
 
    return (
       <div className={PANEL_SHELL}><p className="text-sm font-semibold text-ink-700">Illustration · sample data, not platform totals</p>
-         <div {...rise(0)} className="flex w-fit gap-1 rounded-full bg-white p-1 shadow-sm">
-            {['Overview', 'Queue', 'Appointments'].map((t, i) => (
-               <span key={t} className={`rounded-full px-3 py-1.5 text-[11px] font-semibold sm:px-4 sm:text-[12px] ${i === 0 ? 'bg-primary-500 text-white' : 'text-ink-400'}`}>{t}</span>
+         <div role="tablist" aria-label="Doctor panel preview" className="flex w-fit max-w-full shrink-0 gap-1 rounded-full bg-white p-1 shadow-sm">
+            {doctorTabs.map((label, index) => (
+               <button type="button" key={label} role="tab" id={`${tabId}-${index}`} aria-selected={tab === index}
+                  aria-controls={`${tabId}-content`} tabIndex={tab === index ? 0 : -1}
+                  ref={el => { tabButtons.current[index] = el; }} onClick={() => setTab(index)}
+                  onKeyDown={event => {
+                     const destinations: Record<string, number> = {
+                        ArrowRight: (index + 1) % doctorTabs.length,
+                        ArrowLeft: (index + doctorTabs.length - 1) % doctorTabs.length,
+                        Home: 0, End: doctorTabs.length - 1,
+                     };
+                     const next = destinations[event.key];
+                     if (next === undefined) return;
+                     event.preventDefault();
+                     setTab(next);
+                     tabButtons.current[next]?.focus();
+                  }}
+                  className={`rounded-full px-2.5 py-2 text-[12px] font-semibold focus-visible:outline-primary-700 sm:px-4 ${tab === index ? 'bg-primary-600 text-white' : 'text-content-secondary hover:bg-primary-50'}`}
+               >{label}</button>
             ))}
          </div>
+         <div role="tabpanel" id={`${tabId}-content`} aria-labelledby={`${tabId}-${tab}`} tabIndex={0} className="flex min-h-0 flex-col gap-3 overflow-auto rounded-xl">
+         {tab === 0 ? <>
          <div {...rise(1)}>
             <p className="font-display text-[20px] font-bold leading-tight text-ink-900 sm:text-[24px]">Welcome, Dr. Rahman</p>
             <p className="text-[12px] text-ink-500 sm:text-[13px]">Track your queue and arrive on time</p>
@@ -668,6 +693,27 @@ const DoctorPanelMock: React.FC = () => {
                <p className="text-[12px] text-ink-500">Serial #15 · Now consulting</p>
             </div>
             <span className="btn-sheen inline-flex h-9 items-center rounded-full bg-primary-500 px-4 text-[12px] font-semibold text-white">Consult Next</span>
+         </div>
+         </> : <>
+            <div>
+               <h3 className="text-xl font-bold text-ink-900 sm:text-2xl">{tab === 1 ? 'Chamber queue' : 'Today’s appointments'}</h3>
+               <p className="text-sm text-content-secondary">{tab === 1 ? 'Serial 15 in consultation · 9 waiting' : '24 booked · 14 completed'}</p>
+            </div>
+            <div className="rounded-2xl bg-white p-4 shadow-sm">
+               <p className="pb-2 text-sm font-semibold">{tab === 1 ? 'Current and upcoming serials' : 'Upcoming visits and estimated times'}</p>
+               <ul className="divide-y divide-ink-200">
+                  {sampleVisits.map(visit => (
+                     <li key={visit.serial} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                        <div className="flex items-center gap-2.5">
+                           <span className="grid size-9 place-items-center rounded-xl bg-primary-50 text-sm font-bold text-primary-700">{visit.serial}</span>
+                           <span className="text-sm font-semibold">{visit.name}</span>
+                        </div>
+                        <span className="text-xs font-medium text-content-secondary">{tab === 1 ? visit.status : visit.time}</span>
+                     </li>
+                  ))}
+               </ul>
+            </div>
+         </>}
          </div>
       </div>
    );
