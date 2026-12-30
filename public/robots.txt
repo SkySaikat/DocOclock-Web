@@ -19,6 +19,7 @@ Disallow: /admin/
 Disallow: /hospital-admin/
 Disallow: /branch-manager/
 Disallow: /login
+Disallow: /doctor/login
 Disallow: /doctor-login
 Disallow: /admin-login
 Disallow: /reset-password

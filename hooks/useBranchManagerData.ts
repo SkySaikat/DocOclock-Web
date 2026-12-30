@@ -1,9 +1,11 @@
+import {workspaceErrorMessage} from '../components/layout/WorkspaceNotice';
 import { useState, useCallback, useEffect } from 'react';
 import { supabase } from '../supabase';
 import { useAuth } from '../AuthContext';
 
 export const useBranchManagerData = () => {
   const { profile } = useAuth();
+  const [workspaceError,setWorkspaceError]=useState('');
   const [loadError,setLoadError]=useState('');
   const [loading, setLoading] = useState(true);
   const [branch, setBranch] = useState<any | null>(null);
@@ -14,27 +16,29 @@ export const useBranchManagerData = () => {
   const [stats, setStats] = useState({ totalDoctors: 0, pendingRequests: 0, totalVisits: 0 });
 
   const fetchData = useCallback(async () => {
-    if (!profile?.branch_id) { setLoading(false); return; }
+    if (!profile?.branch_id) { setBranch(null); setLoadError(''); setLoading(false); return; }
+    setLoadError('');
+    setWorkspaceError('');
     setLoading(true);
     try {
       // 1. Fetch branch + hospital
-      const { data: branchData } = await supabase
+      const { data: branchData,error:branchError } = await supabase
         .from('hospital_branches')
         .select(`*, hospital:hospital_id (id, name, address)`)
         .eq('id', profile.branch_id)
-        .single();
-
-      if (!branchData) { setLoading(false); return; }
+        .maybeSingle();
+      if(branchError)throw branchError;
+      if (!branchData) { setBranch(null); return; }
       setBranch(branchData);
       setHospital(branchData.hospital);
 
-      const {data:workspace,error}=await supabase.rpc('hospital_workspace',{p_hospital:branchData.hospital_id,p_branch:branchData.id});
-      if(error)throw error;
-      const rosterData={data:workspace.roster},requestData={data:workspace.requests};
       const sectorData=await supabase.from('hospital_sectors').select('*').eq('branch_id',branchData.id).order('name');
       if(sectorData.error)throw sectorData.error;
       setLoadError('');
       setSectors(sectorData.data || []);
+      const {data:workspace,error}=await supabase.rpc('hospital_workspace',{p_hospital:branchData.hospital_id,p_branch:branchData.id});
+      if(error){setWorkspaceError(workspaceErrorMessage(error));return;}
+      const rosterData={data:workspace.roster},requestData={data:workspace.requests};
       setDoctorRequests(requestData.data || []);
 
       const doctors = (rosterData.data || []).map((r: any) => r.profiles).filter(Boolean);
@@ -60,7 +64,7 @@ export const useBranchManagerData = () => {
         setStats({ totalDoctors: 0, pendingRequests: requestData.data?.length || 0, totalVisits: 0 });
       }
     } catch (error) {
-      setLoadError('Branch data could not load. Please retry.');
+      setLoadError(workspaceErrorMessage(error));
     } finally {
       setLoading(false);
     }
@@ -108,7 +112,7 @@ export const useBranchManagerData = () => {
   useEffect(() => { fetchData(); }, [fetchData]);
 
   return {
-    loading, loadError,
+    loading, loadError, workspaceError,
     branch,
     hospital,
     roster,

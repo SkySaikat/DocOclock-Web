@@ -138,7 +138,7 @@ export const DoctorLanding: React.FC<DoctorLandingProps> = ({ onNavigate }) => {
             <Button size="lg" className="bg-teal-600 hover:bg-teal-700 shadow-xl shadow-teal-200 h-14 px-8 text-lg" onClick={() => setStep('criteria')}>
               Apply to Join
             </Button>
-            <Button size="lg" variant="outline" className="h-14 px-8 text-lg" onClick={() => onNavigate('/doctor-login')}>
+            <Button size="lg" variant="outline" className="h-14 px-8 text-lg" onClick={() => onNavigate('/doctor/login')}>
               Login to Dashboard
             </Button>
           </div>

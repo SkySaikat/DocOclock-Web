@@ -1,3 +1,4 @@
+import {workspaceErrorMessage} from '../components/layout/WorkspaceNotice';
 import { useState, useCallback, useEffect } from 'react';
 import { supabase } from '../supabase';
 import { useAuth } from '../AuthContext';
@@ -80,6 +81,7 @@ function computeHospitalAnalytics(rows: { fee: number | null; payment_status?: s
 
 export const useHospitalAdminData = () => {
   const { profile } = useAuth();
+  const [workspaceError,setWorkspaceError]=useState('');
   const [loadError,setLoadError]=useState('');
   const [loading, setLoading] = useState(true);
   const [hospital, setHospital] = useState<Hospital | null>(null);
@@ -96,6 +98,8 @@ export const useHospitalAdminData = () => {
 
   const fetchDashboardData = useCallback(async () => {
     if (!profile?.id) return;
+    setLoadError('');
+    setWorkspaceError('');
     setLoading(true);
 
     try {
@@ -103,17 +107,13 @@ export const useHospitalAdminData = () => {
         .from('hospitals')
         .select('*')
         .eq('owner_id', profile.id)
-        .single();
+        .maybeSingle();
 
-      if (hospErr && hospErr.code !== 'PGRST116') throw hospErr;
-      if (!hospData) { setLoading(false); return; }
+      if (hospErr) throw hospErr;
+      if (!hospData) { setHospital(null); return; }
 
       setHospital(hospData);
 
-      const {data:workspace,error:workspaceError}=await supabase.rpc('hospital_workspace',{p_hospital:hospData.id});
-      if(workspaceError)throw workspaceError;
-      const rosterData={data:workspace.roster};
-      const requestData={data:workspace.requests};
       const [branchData,sectorData]=await Promise.all([
         supabase.from('hospital_branches').select('*, manager:manager_id (id, full_name, email)').eq('hospital_id',hospData.id),
         supabase.from('hospital_sectors').select('*').eq('hospital_id',hospData.id).order('name'),
@@ -122,6 +122,10 @@ export const useHospitalAdminData = () => {
       setLoadError('');
       setBranches(branchData.data || []);
       setSectors(sectorData.data || []);
+      const {data:workspace,error:workspaceError}=await supabase.rpc('hospital_workspace',{p_hospital:hospData.id});
+      if(workspaceError){setWorkspaceError(workspaceErrorMessage(workspaceError));return;}
+      const rosterData={data:workspace.roster};
+      const requestData={data:workspace.requests};
       setDoctorRequests(requestData.data || []);
 
       const doctors = (rosterData.data || []).map(r => r.profiles).filter(Boolean) as any[];
@@ -157,17 +161,17 @@ export const useHospitalAdminData = () => {
         const avg = doctors.reduce((acc: number, doc: any) => acc + (doc.rating || 0), 0) / Math.max(1,doctors.length);
         setStats({ totalVisits: visitsCount || 0, averageRating: Number(avg.toFixed(1)), totalDoctors: doctors.length });
 
-        const { data: revData } = await supabase
-          .from('reviews')
-          .select(`*, patient:patient_id (full_name), doctor:doctor_id (full_name, specialty)`)
+        const { data: revData } = doctorIds.length ? await supabase
+          .from('doctor_reviews')
+           .select('id,doctor_id,patient_name,rating,comment,created_at')
           .in('doctor_id', doctorIds)
           .order('created_at', { ascending: false })
-          .limit(20);
+          .limit(20) : {data:[]};
 
-        setReviews(revData || []);
+        setReviews((revData || []).map(row=>({...row,doctor:doctors.find(doc=>doc.id===row.doctor_id),patient:{full_name:row.patient_name}})));
       }
     } catch (error) {
-      setLoadError('Hospital data could not load. Please retry.');
+      setLoadError(workspaceErrorMessage(error));
     } finally {
       setLoading(false);
     }
@@ -274,7 +278,7 @@ export const useHospitalAdminData = () => {
   }, [fetchDashboardData]);
 
   return {
-    loading, loadError,
+    loading, loadError, workspaceError,
     hospital,
     roster,
     branches,

@@ -62,6 +62,18 @@ export async function testHospitalAccounts(db,asRole){
  await assert.rejects(db.query('select public.hospital_remove_member($1,$2)',[h1,doctor]),/active hospital appointments/);
  const activity=(await db.query('select public.hospital_workspace($1) w',[h1])).rows[0].w.activity;
  assert.equal(activity.length,1);assert.equal(activity[0].patient_name,undefined);assert.equal(activity[0].patient_id,undefined);
+ // Exercise the older production schema before continuing on the current schema.
+ await asRole('postgres');
+ await db.exec('begin');
+ await db.exec('alter table public.appointments rename column serial_fee_status to saved_fee_status');
+ await db.exec('alter table public.doctor_hospitals rename column branch_id to saved_branch_id');
+ await db.exec('alter table public.doctor_hospitals add column branch_id text');
+ await db.exec('update public.doctor_hospitals set branch_id=saved_branch_id::text');
+ await asRole('authenticated',owner);
+ const legacy=(await db.query('select public.hospital_workspace($1,$2) w',[h1,b1])).rows[0].w;
+ assert.equal(legacy.roster.length,1);
+ assert.equal(legacy.activity.length,1);
+ await db.exec('rollback');
  await asRole('authenticated',patient);
  await db.query('select public.cancel_appointment($1)',[booking.id]);
  await asRole('authenticated',owner);

@@ -1,12 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, BatteryFull, Building2, CalendarDays, Check, MousePointer2, Pause, Play, Radio, RotateCcw, Signal, Wifi } from 'lucide-react';
 import './phone-preview.css';
+import {sampleQueue} from './SerialPreview';
 
 const steps = [
-  { title: 'Find your doctor', action: 'Book appointment' },
-  { title: 'Review your visit', action: 'Confirm booking' },
-  { title: 'Booking confirmed', action: 'Track my serial' },
-  { title: 'You’re next', action: 'Replay demo' },
+  { title: 'Find your doctor', action: 'Book appointment', caption:'Choose a specialist and open their chamber.' },
+  { title: 'Review your visit', action: 'Choose patient', caption:'Choose a chamber and a visiting day.' },
+  { title: 'Patient details', action: 'Confirm booking', caption:'Review who the visit is for and confirm the fee.' },
+  { title: 'Booking confirmed', action: 'Track my serial', caption:'Your booking gets serial 07 and an estimated arrival time.' },
+  ...sampleQueue.map((row,i)=>({title:['Live queue','Queue update','You’re next','It’s your turn'][i],action:i===3?'Replay demo':'Next update',caption:[
+    'Serial 04 is with the doctor. Serials 05 and 06 are ahead of you.',
+    'The doctor called 05. Only one waiting patient remains ahead of you.',
+    'Serial 06 is in consultation. Be ready near the chamber.',
+    'The doctor called your serial. Go to the consultation room.',
+  ][i]})),
 ];
 const portrait = '/assets/figma/badge-photo-1.webp';
 
@@ -34,6 +41,7 @@ export function LiveQueuePreview() {
     setStep(index);
   }
 
+  const queue = sampleQueue[step-4];
   return (
     <section aria-label="Interactive booking demo" className="phone-demo" data-playing={playing}>
       <div className="demo-orbit" aria-hidden="true" />
@@ -58,17 +66,11 @@ export function LiveQueuePreview() {
               </dl>
               <p className="demo-note">Your serial and estimated time are assigned in booking order.</p>
             </>}
-            {step >= 2 && <>
-              <div className="demo-ticket">
-                <span>{step === 2 ? <Check size={15} /> : <Radio size={15} />} Your serial</span>
-                <strong>07</strong>
-                <p>{step === 2 ? 'Dr. Sarah Rahman · City Clinic' : 'Please be ready near the chamber.'}</p>
-              </div>
-              <dl className="demo-details">
-                <div><dt>In consultation</dt><dd>{step === 2 ? '04' : '06'}</dd></div>
-                <div><dt>Waiting ahead</dt><dd>{step === 2 ? '2 patients' : '0 patients'}</dd></div>
-              </dl>
-            </>}
+            {step === 2 && <dl className="demo-details"><div><dt>Patient</dt><dd>Nadia · Self</dd></div><div><dt>Visit type</dt><dd>First visit</dd></div><div><dt>Pay at chamber</dt><dd>৳800</dd></div></dl>}
+            {step === 3 && <><div className="demo-ticket"><span><Check size={15}/> Your serial</span><strong>07</strong><p>Dr. Sarah Rahman · City Clinic</p></div><dl className="demo-details"><div><dt>Estimated arrival</dt><dd>4:30 PM</dd></div></dl></>}
+            {queue && <><div className="demo-ticket"><span><Radio size={15}/> Now in consultation</span><strong>#{queue.serving}</strong><p>{queue.note}</p></div>
+              <dl className="demo-details"><div><dt>Your serial</dt><dd>#07</dd></div><div><dt>Queue status</dt><dd>{queue.wait}</dd></div></dl></>}
+
           </div>
           <button className="demo-action" onClick={() => showStep((step + 1) % steps.length)}>
             {steps[step].action}{step === steps.length - 1 ? <RotateCcw size={16} /> : <ArrowRight size={16} />}
@@ -77,6 +79,7 @@ export function LiveQueuePreview() {
           <div className="demo-homebar" aria-hidden="true" />
         </div>
       </div>
+      <div className="demo-caption"><span>Booking walkthrough · {step+1} of {steps.length}</span><p>{steps[step].caption}</p></div>
       <div className="demo-controls" role="group" aria-label="Booking demo controls">
         {steps.map((item, index) => <button key={item.title} type="button" aria-label={item.title} aria-pressed={step === index} onClick={() => showStep(index)}><span /></button>)}
         {!reduced && <button type="button" className="demo-play" aria-label={paused ? 'Play booking demo' : 'Pause booking demo'} onClick={() => setPaused(value => !value)}>{paused ? <Play size={14} /> : <Pause size={14} />}</button>}

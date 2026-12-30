@@ -2,7 +2,7 @@ import {PolicyPage,POLICY_PATHS} from './views/marketing/PolicyPage';
 import {SupportLinks} from './components/SupportLinks';
 import { SeoMetadata } from './components/SeoMetadata';
 import { AccountRecovery } from './views/patient/AccountRecovery';
-import { normalizePath, routeRedirect, roleHome, isDoctorProfilePath as matchesDoctorProfile } from './utils/routes';
+import { adminPortals, normalizePath, routeRedirect, roleHome, isDoctorProfilePath as matchesDoctorProfile } from './utils/routes';
 import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { Layout } from './components/Layout';
 import { LoginModal } from './components/auth/LoginModal';
@@ -193,7 +193,7 @@ const App: React.FC = () => {
 
   const openLoginModal = (role: UserRole = UserRole.PATIENT) => {
     if (role === UserRole.DOCTOR) {
-      navigate('/doctor-login');
+      navigate('/doctor/login');
     } else {
       setLoginModalMode('login');
       setIsLoginModalOpen(true);
@@ -232,9 +232,9 @@ const App: React.FC = () => {
     }
   }, [profile, authRole, authLoading]);
 
-  const publicPage=[...POLICY_PATHS,'/pilot-feedback','/','/index.html','/patient/home','/patient/doctors','/about-us','/for-doctors','/contact-us','/hospitals','/doctor-login','/login','/forgot-password'].includes(currentPath) || matchesDoctorProfile(currentPath);
+  const publicPage=[...POLICY_PATHS,'/pilot-feedback','/','/index.html','/patient/home','/patient/doctors','/about-us','/for-doctors','/contact-us','/hospitals','/doctor/login','/login','/forgot-password'].includes(currentPath) || matchesDoctorProfile(currentPath);
   const renderView = () => {
-    if ((authLoading && (!publicPage || ['/doctor-login','/admin-login','/login','/patient/home'].includes(currentPath))) || redirect) return <PageLoader />;
+    if ((authLoading && (!publicPage || ['/doctor/login','/admin-login','/login','/patient/home'].includes(currentPath))) || redirect) return <PageLoader />;
     if (currentPath === '/reset-password') return <AccountRecovery reset />;
     if (currentPath === '/forgot-password') return <AccountRecovery />;
     if(POLICY_PATHS.includes(currentPath))return <PolicyPage path={currentPath}/>;
@@ -330,6 +330,9 @@ const App: React.FC = () => {
     const isDoctorProfilePath = matchesDoctorProfile(currentPath);
     const doctorIdFromPath = isDoctorProfilePath ? currentPath.split('/doctor/')[1] : null;
 
+    const portal = adminPortals.find(item => item.path === currentPath);
+    if (portal) return <AdminLogin key={portal.path} portal={portal} onNavigate={navigate} />;
+
     switch (true) {
       case currentPath === '/login':
       case currentPath === '/':
@@ -364,7 +367,7 @@ const App: React.FC = () => {
       case currentPath === '/patient/doctors': return <DoctorSearch onNavigate={navigate} onSelectDoctor={handleSelectDoctor} initialCategory={selectedSearchCategory} />;
 
       case currentPath === '/admin-login': return <AdminLogin onNavigate={navigate} />;
-      case currentPath === '/doctor-login': return (
+      case currentPath === '/doctor/login': return (
         <div className="max-w-[1200px] mx-auto my-6 md:my-10 px-4 animate-in fade-in zoom-in-95 duration-300">
           <div className="bg-white rounded-[32px] shadow-2xl overflow-hidden flex flex-col lg:flex-row">
             {/* LEFT — login form, exact Figma "Login" node */}
@@ -480,7 +483,7 @@ const App: React.FC = () => {
           initialMode={loginModalMode}
           onClose={() => { setIsLoginModalOpen(false); setPendingAction('NONE'); }}
           onLoginSuccess={handleLoginSuccess}
-          onDoctorLoginClick={() => { setIsLoginModalOpen(false); navigate('/doctor-login'); }}
+          onDoctorLoginClick={() => { setIsLoginModalOpen(false); navigate('/doctor/login'); }}
         />
       )}
     </Layout>

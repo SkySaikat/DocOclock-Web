@@ -36,6 +36,23 @@ const doctor = (n: number, o: Record<string, any>) => ({
   ...o,
 });
 
+const bookingDoctorPasswordHash = '$2b$10$dTIrqRRsviC9E.KTBBqIK.EMMZ3GyJ7PbpNbXiUMK/7QWyRJBh0pa';
+export const BOOKING_DOCTORS = [
+  ['Dr. Nila Haque', 'Endocrinology', 'MBBS, MD (Endocrinology)', PHOTOS.badge1],
+  ['Dr. Sami Karim', 'Gastroenterology', 'MBBS, MD (Gastroenterology)', PHOTOS.d2],
+  ['Dr. Farah Noor', 'Ophthalmology', 'MBBS, MS (Ophthalmology)', PHOTOS.badge1],
+  ['Dr. Adnan Kabir', 'Pulmonology', 'MBBS, MD (Respiratory Medicine)', PHOTOS.d2],
+  ['Dr. Tania Anwar', 'Nephrology', 'MBBS, MD (Nephrology)', PHOTOS.badge1],
+].map(([name, specialty, degrees, photo], index) => {
+  const number = index + 12;
+  return doctor(number, {
+    full_name: name, specialty, degrees, image_url: photo,
+    email: 'test' + (index + 1) + '@dococlock.com', password: bookingDoctorPasswordHash,
+    bmdc_number: 'DEMO-' + String(number).padStart(4, '0'), phone: '010000000' + number,
+    experience_years: 8 + index, about: 'Fictional local booking demo at Demo Central Hospital.',
+  });
+}) as Record<string, any>[];
+
 export const DOCTORS = [
   doctor(1, {
     full_name: 'Dr. Sarah Rahman', specialty: 'Cardiologist', degrees: 'MBBS, FCPS (Cardiology), MD',
@@ -105,6 +122,7 @@ export const DOCTORS = [
     id_photo_url: '/assets/figma/badge-photo-1.png',
     about: 'Passionate healthcare provider.',
   }),
+  ...BOOKING_DOCTORS,
 ] as Record<string, any>[];
 
 const patient = (n: number, o: Record<string, any>) => ({

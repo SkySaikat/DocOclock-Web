@@ -5,7 +5,7 @@
  * The shape mirrors what AuthContext.login() stores: the profiles row minus `password`, plus the
  * `name` / `imageUrl` / `image` aliases, and the role.
  */
-import { ADMINS, DOCTORS, PATIENTS } from './fixtures/people';
+import { ADMINS, BOOKING_DOCTORS, DOCTORS, PATIENTS } from './fixtures/people';
 
 type Profile = Record<string, any>;
 
@@ -24,6 +24,9 @@ export interface Identity {
 
 export const IDENTITIES: Record<string, Identity> = {
   doctor: { storageKey: 'demo_doctor_session', session: toSession(DOCTORS[0]), landing: '/doctor/dashboard' },
+  ...Object.fromEntries(BOOKING_DOCTORS.map(row => [row.email.split('@')[0], {
+    storageKey: 'demo_doctor_session', session: toSession(row), landing: '/doctor/dashboard',
+  }])),
   patient: { storageKey: 'demo_patient_session', session: toSession(PATIENTS[0]), landing: '/patient/home' },
   admin: { storageKey: 'demo_admin_session', session: toSession(ADMINS[0]), landing: '/' },
   hospital: { storageKey: 'demo_admin_session', session: toSession(ADMINS[1]), landing: '/' },

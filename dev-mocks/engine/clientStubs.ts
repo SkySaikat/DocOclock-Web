@@ -5,6 +5,8 @@
  *   registerRpc('my_fn', (args) => ({ data: ..., error: null }))
  *   registerFunction('my-edge-fn', (body) => ({ data: ..., error: null }))
  */
+import { compare } from 'bcryptjs';
+import { DEMO_PASSWORD } from '../fixtures/people';
 import { table } from './db';
 import {IDENTITIES} from '../identities';
 export let mockProfileId:string|null=IDENTITIES[(window as any).__DEVMOCK_AS__]?.session.id || null;
@@ -100,10 +102,12 @@ export const auth = {
  async refreshSession(){return {data:{session:session()},error:null};}
 };
 registerRpc('ensure_my_profile',()=>ok(profile() || null));
-registerFunction('auth-bridge',body=>{
+registerFunction('auth-bridge',async body=>{
  if(body?.action!=='login')return {data:{error:'Use the fictional login accounts in the local preview'},error:null};
  const user=table('profiles').find(p=>p.role===body.role && [p.email,p.phone,p.bmdc_number].some(v=>v && String(v).toLowerCase()===String(body.identifier).toLowerCase()));
- if(!user || body.password!=='Demo@1234')return {data:{error:'Use a fictional preview account and Demo@1234'},error:null};
+ if (!user || user.registration_status !== 'approved' || !(user.password ? await compare(String(body.password ?? ''), user.password) : body.password === DEMO_PASSWORD)) {
+   return {data:{error:'Check the demo login details and try again.'},error:null};
+ }
  mockProfileId=user.id;const identity=Object.entries(IDENTITIES).find(([,v])=>v.session.id===user.id);if(identity)sessionStorage.setItem('devmock:as',identity[0]);
  return {data:{session:session()},error:null};
 });

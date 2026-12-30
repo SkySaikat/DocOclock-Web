@@ -1,3 +1,4 @@
+import {SerialPreview} from '../../components/landing/SerialPreview';
 import { LiveQueuePreview } from '../../components/landing/LiveQueuePreview';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Doctor, UserRole } from '../../types';
@@ -517,21 +518,7 @@ const HowItWorksFlow: React.FC = () => {
                            )}
                         </div>
                      ) : (
-                        <div className="flex items-center gap-5">
-                           {/* Group 52: three 38px circles at x = 0 / 11 / 28 */}
-                           <div className="relative h-[38px] w-[66px] shrink-0">
-                              {['avatar-stack-1', 'avatar-stack-2', 'avatar-stack-3'].map((img, k) => (
-                                 <img
-                                    key={img}
-                                    src={`/assets/figma/${img}.webp`}
-                                    alt=""
-                                    className="absolute top-0 h-[38px] w-[38px] rounded-full object-cover ring-2 ring-white transition-transform duration-300 group-hover:-translate-y-1"
-                                    style={{ left: [0, 11, 28][k], transitionDelay: `${k * 60}ms` }}
-                                 />
-                              ))}
-                           </div>
-                           <span className="flex-1 font-inter text-[16px] leading-[normal] text-ink-800">Live estimated waiting time</span>
-                        </div>
+                        <SerialPreview active={inView} />
                      )}
                   </div>
                </li>
@@ -618,11 +605,13 @@ const sampleVisits = [
 
 export const DoctorPanelMock: React.FC = () => {
    const [tab, setTab] = useState(0);
+   const [serving,setServing] = useState(0);
+   const [dayIndex,setDayIndex] = useState(0);
    const tabId = React.useId();
    const tabButtons = useRef<(HTMLButtonElement | null)[]>([]);
    const today = 24;
    const month = 412;
-   const done = 14 / 24;
+   const done = (14 + serving) / 24;
    const consulting = 1 / 24;
 
    return (
@@ -666,14 +655,14 @@ export const DoctorPanelMock: React.FC = () => {
 
          <div {...rise(3)} className="flex items-center gap-4 rounded-2xl bg-white p-4 shadow-sm">
             <div className="shrink-0 pr-1">
-               <ArcGauge progress={done} inConsultation={consulting} size={112} label="14 completed, 1 in consultation, 9 waiting" />
+               <ArcGauge progress={done} inConsultation={consulting} size={112} label={`${14+serving} completed, 1 in consultation, ${9-serving} waiting`} />
             </div>
             <div className="min-w-0 flex-1">
                <p className="mb-2 text-[13px] font-semibold text-ink-700">Queue status</p>
                {[
-                  { label: 'Completed', n: 14, dot: 'bg-primary-700' },
+                  { label: 'Completed', n: 14 + serving, dot: 'bg-primary-700' },
                   { label: 'In consultation', n: 1, dot: 'bg-primary-400' },
-                  { label: 'Waiting', n: 9, dot: 'bg-primary-100 ring-1 ring-primary-200' },
+                  { label: 'Waiting', n: 9 - serving, dot: 'bg-primary-100 ring-1 ring-primary-200' },
                ].map((row) => (
                   <div key={row.label} className="flex items-center justify-between gap-2 py-0.5 text-[12px] text-ink-600 sm:text-[13px]">
                      <span className="flex items-center gap-2"><span className={`size-2.5 rounded-full ${row.dot}`} />{row.label}</span>
@@ -685,35 +674,32 @@ export const DoctorPanelMock: React.FC = () => {
 
          <div {...rise(4)} className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-sm sm:p-4">
             <span className="relative grid size-10 shrink-0 place-items-center rounded-full bg-primary-100 text-[13px] font-bold text-primary-700">
-               AK
+               {sampleVisits[serving].name.split(' ').map(n=>n[0]).join('')}
                <span className="absolute -right-0.5 -top-0.5 size-3 animate-pulse rounded-full border-2 border-white bg-primary-500" />
             </span>
             <div className="min-w-0 flex-1">
-               <p className="truncate text-[14px] font-semibold text-ink-900">Ayesha K.</p>
-               <p className="text-[12px] text-ink-500">Serial #15 · Now consulting</p>
+               <p className="truncate text-[14px] font-semibold text-ink-900">{sampleVisits[serving].name}</p>
+               <p className="text-[12px] text-ink-500">Serial #{sampleVisits[serving].serial} · Now consulting</p>
             </div>
-            <span className="btn-sheen inline-flex h-9 items-center rounded-full bg-primary-500 px-4 text-[12px] font-semibold text-white">Consult Next</span>
+            <button onClick={()=>setTab(1)} className="btn-sheen inline-flex h-9 items-center rounded-full bg-primary-700 px-4 text-[12px] font-semibold text-white">Open queue</button>
          </div>
-         </> : <>
-            <div>
-               <h3 className="text-xl font-bold text-ink-900 sm:text-2xl">{tab === 1 ? 'Chamber queue' : 'Today’s appointments'}</h3>
-               <p className="text-sm text-content-secondary">{tab === 1 ? 'Serial 15 in consultation · 9 waiting' : '24 booked · 14 completed'}</p>
+         </> : tab === 1 ? <section aria-label="Chamber queue" className="grid gap-3">
+            <div className="rounded-2xl bg-primary-800 p-5 text-white">
+               <p className="flex items-center gap-2 text-sm font-semibold"><Radio size={16}/> In consultation</p>
+               <strong className="my-1 block text-5xl">#{sampleVisits[serving].serial}</strong>
+               <p>{sampleVisits[serving].name}</p>
             </div>
-            <div className="rounded-2xl bg-white p-4 shadow-sm">
-               <p className="pb-2 text-sm font-semibold">{tab === 1 ? 'Current and upcoming serials' : 'Upcoming visits and estimated times'}</p>
-               <ul className="divide-y divide-ink-200">
-                  {sampleVisits.map(visit => (
-                     <li key={visit.serial} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                        <div className="flex items-center gap-2.5">
-                           <span className="grid size-9 place-items-center rounded-xl bg-primary-50 text-sm font-bold text-primary-700">{visit.serial}</span>
-                           <span className="text-sm font-semibold">{visit.name}</span>
-                        </div>
-                        <span className="text-xs font-medium text-content-secondary">{tab === 1 ? visit.status : visit.time}</span>
-                     </li>
-                  ))}
-               </ul>
+            <div className="rounded-2xl bg-white p-4">
+               <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary">Up next</p>
+               <p className="mt-1 text-lg font-semibold">{serving < 2 ? '#' + sampleVisits[serving+1].serial + ' · ' + sampleVisits[serving+1].name : 'End of sample queue'}</p>
+               <button className="mt-3 rounded-full bg-primary-700 px-4 py-2 text-sm font-semibold text-white" onClick={()=>setServing((serving+1)%sampleVisits.length)}>{serving < 2 ? 'Call next serial' : 'Replay queue'}</button>
             </div>
-         </>}
+         </section> : <section aria-label="Appointment calendar" className="grid gap-3 rounded-2xl bg-white p-4">
+            <h3 className="flex items-center gap-2 text-lg font-bold"><CalendarDays size={20}/> Appointment schedule</h3>
+            <div className="flex gap-2">{['Today','Tomorrow'].map((day,i)=><button key={day} aria-pressed={dayIndex===i} onClick={()=>setDayIndex(i)} className={`rounded-lg px-3 py-2 text-sm font-semibold ${dayIndex===i?'bg-primary-700 text-white':'bg-primary-50 text-primary-800'}`}>{day}</button>)}</div>
+            <p className="text-xs font-semibold text-content-secondary">Estimated arrival · {dayIndex===0?'Evening chamber':'Morning chamber'}</p>
+            <ol className="border-l-2 border-primary-200 pl-4">{(dayIndex===0 ? sampleVisits : [{time:'9:00 AM',name:'Nadia S.'},{time:'9:15 AM',name:'Farid H.'}]).map(visit=><li key={visit.time} className="flex flex-wrap items-baseline justify-between gap-2 border-b border-ink-200 py-3 last:border-0"><time className="font-bold tabular-nums text-primary-800">{visit.time}</time><span className="text-sm">{visit.name}</span></li>)}</ol>
+         </section>}
          </div>
       </div>
    );

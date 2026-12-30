@@ -22,7 +22,7 @@ export const SuperAdminDashboard: React.FC<{ onNavigate: (path: string) => void;
 
   const handleLogout = () => {
     logout();
-    onNavigate('/');
+    onNavigate('/admin/login');
   };
 
   if (loading) {

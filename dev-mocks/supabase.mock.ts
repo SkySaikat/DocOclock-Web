@@ -9,6 +9,7 @@
  * Exports the same name as the real module (`supabase`) plus a few dev helpers.
  */
 import './model-rpcs';
+import { BOOKING_DOCTORS } from './fixtures/people';
 import { buildSeed } from './fixtures';
 import { seedStore, store, TABLE_META } from './engine/db';
 import { QueryBuilder } from './engine/queryBuilder';
@@ -17,6 +18,27 @@ import { auth, channel, functions, getChannels, removeAllChannels, removeChannel
 seedStore(buildSeed());
 store.public_doctors=store.profiles.filter(p=>p.role==='DOCTOR' && p.registration_status==='approved').map(p=>({...p,review_count:store.doctor_reviews?.filter(r=>r.doctor_id===p.id).length || 0}));
 store.appointments.forEach(a=>{a.queue_position=a.serial_number;a.booking_source=a.patient_id?.startsWith('walk-in-')?'walk_in':'online';a.serial_fee_status='legacy';a.booking_owner_id=a.patient_id?.startsWith('walk-in-')?null:a.patient_id;});
+
+// Carry visits created with the five booking accounts across role changes and
+// reloads in this tab. The generated daily histories are always seeded afresh.
+const visitStorage = 'devmock:booking-demo-visits:v1';
+function restoreDemoVisits() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(visitStorage) || '{}');
+    for (const name of ['appointments','prescriptions','prescription_medicines']) {
+      if (Array.isArray(saved[name])) store[name].push(...saved[name]);
+    }
+  } catch { sessionStorage.removeItem(visitStorage); }
+}
+restoreDemoVisits();
+window.addEventListener('pagehide', () => {
+  const appointments = store.appointments.filter(row => row.request_id && BOOKING_DOCTORS.some(doc => doc.id === row.doctor_id));
+  const visits = new Set(appointments.map(row => row.id));
+  const prescriptions = store.prescriptions.filter(row => visits.has(row.appointment_id));
+  const rxIds = new Set(prescriptions.map(row => row.id));
+  const prescription_medicines = store.prescription_medicines.filter(row => rxIds.has(row.prescription_id));
+  sessionStorage.setItem(visitStorage, JSON.stringify({appointments,prescriptions,prescription_medicines}));
+});
 
 // Editing a fixture or engine file must reload the whole page. Left alone, Vite would hot-swap the importers of this module
 // (AuthContext, ThemeContext, ...) while this module re-runs with a fresh store, which surfaces as

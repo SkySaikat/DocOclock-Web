@@ -62,6 +62,6 @@ export function AccountRecovery({reset = false}: {reset?: boolean}) {
     </form>}
     {message && <p role="status" className="mt-4">{message}</p>}
     {invalid && <a className="mt-4 inline-block underline" href="/forgot-password">Request a new recovery link</a>}
-    {done && reset && <div className="mt-4 flex flex-wrap gap-4 underline"><a href="/admin-login">Admin sign-in</a><a href="/login">Patient sign-in</a><a href="/doctor-login">Doctor sign-in</a></div>}
+    {done && reset && <div className="mt-4 flex flex-wrap gap-4 underline"><a href="/admin-login">Admin sign-in</a><a href="/login">Patient sign-in</a><a href="/doctor/login">Doctor sign-in</a></div>}
   </section>;
 }

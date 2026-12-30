@@ -1,3 +1,4 @@
+import {WorkspaceNotice} from '../../components/layout/WorkspaceNotice';
 import React, { useState } from 'react';
 import { GitBranch, Users, Clock, Activity, Check, X, Plus, Stethoscope, Tag } from 'lucide-react';
 import { useAuth } from '../../AuthContext';
@@ -6,14 +7,14 @@ import { AdminLayout, AdminNavItem } from '../../components/layout/AdminLayout';
 
 export const BranchManagerDashboard: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavigate }) => {
   const { logout, profile } = useAuth();
-  const { loading, loadError, refreshData, branch, hospital, roster, sectors, doctorRequests, stats, approveRequest, rejectRequest, createSector } = useBranchManagerData();
+  const { loading, loadError, workspaceError, refreshData, branch, hospital, roster, sectors, doctorRequests, stats, approveRequest, rejectRequest, createSector } = useBranchManagerData();
   const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'REQUESTS' | 'ROSTER' | 'SECTORS'>('OVERVIEW');
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectNote, setRejectNote] = useState('');
   const [newSector, setNewSector] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const handleLogout = () => { logout(); onNavigate('/'); };
+  const handleLogout = () => { logout(); onNavigate('/branch-manager/login'); };
 
   const handleApprove = async (id: string) => {
     setSaving(true);
@@ -48,7 +49,7 @@ export const BranchManagerDashboard: React.FC<{ onNavigate: (path: string) => vo
     );
   }
 
-  if(loadError)return <p role="alert" className="p-8">{loadError}<button onClick={()=>void refreshData()} className="ml-3 underline">Retry</button></p>;
+  if(loadError)return <WorkspaceNotice message={loadError} retry={refreshData} signOut={handleLogout}/>;
   if (!branch) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] text-center px-4">
@@ -78,18 +79,19 @@ export const BranchManagerDashboard: React.FC<{ onNavigate: (path: string) => vo
       recipientId={profile?.id}
       onNavigateNotification={onNavigate}
     >
+      {workspaceError && activeTab !== 'SECTORS' ? <WorkspaceNotice message={workspaceError} retry={refreshData}/> : (
         <div className="min-w-0">
           {/* OVERVIEW */}
           {activeTab === 'OVERVIEW' && (
             <div className="space-y-6">
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid gap-3 sm:grid-cols-3">
                 {[
-                  { label: 'Total Doctors', value: stats.totalDoctors, color: 'teal' },
-                  { label: 'Pending Requests', value: stats.pendingRequests, color: 'orange' },
-                  { label: 'Total Visits', value: stats.totalVisits, color: 'medical' },
+                  { label: 'Total Doctors', value: stats.totalDoctors, tone:'bg-teal-50 border-teal-100 text-teal-800' },
+                  { label: 'Pending Requests', value: stats.pendingRequests, tone:'bg-orange-50 border-orange-100 text-orange-800' },
+                  { label: 'Total Visits', value: stats.totalVisits, tone:'bg-primary-50 border-primary-100 text-primary-800' },
                 ].map(s => (
-                  <div key={s.label} className={`bg-${s.color}-50 border border-${s.color}-100 rounded-ds-md p-5 text-center`}>
-                    <p className={`font-stat text-3xl font-black text-${s.color}-600`}>{s.value}</p>
+                  <div key={s.label} className={`${s.tone} border rounded-ds-md p-5 text-center`}>
+                    <p className={`font-stat text-3xl font-black `}>{s.value}</p>
                     <p className="text-xs font-bold text-ink-500 mt-1">{s.label}</p>
                   </div>
                 ))}
@@ -190,7 +192,7 @@ export const BranchManagerDashboard: React.FC<{ onNavigate: (path: string) => vo
           {activeTab === 'SECTORS' && (
             <div className="space-y-4">
               <h3 className="font-display text-lg font-black text-ink-800">Sectors / Departments</h3>
-              <form onSubmit={handleCreateSector} className="flex gap-3">
+              <form onSubmit={handleCreateSector} className="flex flex-wrap gap-3">
                 <input
                   value={newSector}
                   onChange={e => setNewSector(e.target.value)}
@@ -218,6 +220,7 @@ export const BranchManagerDashboard: React.FC<{ onNavigate: (path: string) => vo
             </div>
           )}
         </div>
+    )}
     </AdminLayout>
   );
 };

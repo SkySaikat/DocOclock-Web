@@ -92,6 +92,7 @@ begin
  return new;
 end $$;
 revoke all on function private.guard_hospital_booking() from public,anon,authenticated;
+drop trigger if exists hospital_booking_guard on public.appointments;
 create trigger hospital_booking_guard before insert on public.appointments for each row execute function private.guard_hospital_booking();
 revoke insert,update,delete on public.doctor_hospitals from authenticated;
 
@@ -100,6 +101,7 @@ create or replace function private.manages_branch(p_hospital uuid,p_branch uuid)
 $$;
 revoke all on function private.manages_branch(uuid,uuid) from public;
 grant execute on function private.manages_branch(uuid,uuid) to authenticated;
+drop policy if exists branch_sector_management on public.hospital_sectors;
 create policy branch_sector_management on public.hospital_sectors for all to authenticated using(private.manages_branch(hospital_id,branch_id)) with check(private.manages_branch(hospital_id,branch_id));
 
 create or replace function public.hospital_workspace(p_hospital uuid,p_branch uuid default null) returns jsonb language plpgsql security definer set search_path='' as $$
@@ -107,10 +109,10 @@ declare roster jsonb; requests jsonb; activity jsonb;
 begin
  if not private.manages_branch(p_hospital,p_branch) then raise exception 'Hospital workspace permission required'; end if;
  if p_branch is not null and not exists(select 1 from public.hospital_branches where id=p_branch and hospital_id=p_hospital) then raise exception 'Branch unavailable'; end if;
- select coalesce(jsonb_agg(jsonb_build_object('doctor_id',p.id,'branch_id',d.branch_id,'sector_id',d.sector_id,'profiles',jsonb_build_object('id',p.id,'full_name',p.full_name,'specialty',p.specialty,'image_url',p.image_url,'bmdc_number',p.bmdc_number,'rating',coalesce((select avg(r.rating) from public.doctor_reviews r where r.doctor_id=p.id),0),'registration_status',p.registration_status))),'[]') into roster from public.doctor_hospitals d join public.profiles p on p.id=d.doctor_id where d.hospital_id=p_hospital and d.is_active and (p_branch is null or d.branch_id=p_branch);
+ select coalesce(jsonb_agg(jsonb_build_object('doctor_id',p.id,'branch_id',d.branch_id,'sector_id',d.sector_id,'profiles',jsonb_build_object('id',p.id,'full_name',p.full_name,'specialty',p.specialty,'image_url',p.image_url,'bmdc_number',p.bmdc_number,'rating',coalesce((select avg(r.rating) from public.doctor_reviews r where r.doctor_id=p.id),0),'registration_status',p.registration_status))),'[]') into roster from public.doctor_hospitals d join public.profiles p on p.id=d.doctor_id where d.hospital_id=p_hospital and d.is_active and (p_branch is null or d.branch_id::text=p_branch::text);
  select coalesce(jsonb_agg(to_jsonb(r)||jsonb_build_object('doctor',jsonb_build_object('id',p.id,'full_name',p.full_name,'specialty',p.specialty,'bmdc_number',p.bmdc_number),'branch',jsonb_build_object('name',b.name,'address',b.address),'sector',jsonb_build_object('name',s.name)) order by r.created_at desc),'[]') into requests from public.chamber_requests r join public.profiles p on p.id=r.doctor_id left join public.hospital_branches b on b.id=r.branch_id left join public.hospital_sectors s on s.id=r.sector_id where r.hospital_id=p_hospital and r.status='pending' and (p_branch is null or r.branch_id=p_branch);
  -- Administrative activity contains no patient identities or clinical text and is scoped to this facility.
- select coalesce(jsonb_agg(jsonb_build_object('doctor_id',a.doctor_id,'has_prescription',a.has_prescription,'fee',a.fee,'payment_status',a.payment_status,'status',a.status,'appointment_date',a.appointment_date,'appointment_time',a.appointment_time,'patient_age',null)),'[]') into activity from public.appointments a join public.chambers c on c.id=a.hospital_id where c.linked_hospital_id=p_hospital and (p_branch is null or c.branch_id=p_branch) and not a.is_reserved and a.serial_fee_status not in ('pending','refunded') and coalesce(a.cancelled_by,'')<>'rescheduled';
+ select coalesce(jsonb_agg(jsonb_build_object('doctor_id',a.doctor_id,'has_prescription',a.has_prescription,'fee',a.fee,'payment_status',a.payment_status,'status',a.status,'appointment_date',a.appointment_date,'appointment_time',a.appointment_time,'patient_age',null)),'[]') into activity from public.appointments a join public.chambers c on c.id=a.hospital_id where c.linked_hospital_id=p_hospital and (p_branch is null or c.branch_id=p_branch) and not a.is_reserved and coalesce(to_jsonb(a)->>'serial_fee_status','legacy') not in ('pending','refunded') and coalesce(a.cancelled_by,'')<>'rescheduled';
  return jsonb_build_object('roster',roster,'requests',requests,'activity',activity);
 end $$;
 create or replace function public.review_hospital_request(p_request uuid,p_approve boolean,p_note text default '') returns void language plpgsql security definer set search_path='' as $$

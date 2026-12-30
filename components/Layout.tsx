@@ -294,7 +294,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, userRole, onLogout, on
                   </button>
 
                   <button
-                    onClick={() => { onNavigate('/doctor-login'); setIsMobileMenuOpen(false); }}
+                    onClick={() => { onNavigate('/doctor/login'); setIsMobileMenuOpen(false); }}
                     className="w-full p-4 rounded-2xl bg-white border border-ink-200 text-content-primary flex items-center gap-4 hover:border-primary-500 transition-colors duration-ds-fast ease-ds-out motion-reduce:transition-none cursor-pointer"
                   >
                     <div className="bg-ink-50 p-2 rounded-lg text-primary-500">

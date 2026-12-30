@@ -4,7 +4,7 @@
  *
  * Reminder (CLAUDE.md): appointments.hospital_id -> chambers.id, NOT hospitals.id.
  */
-import { BRANCH_IDS, DOCTORS, HOSPITAL_IDS, ADMINS } from './people';
+import { BRANCH_IDS, BOOKING_DOCTORS, DOCTORS, HOSPITAL_IDS, ADMINS } from './people';
 import { DAY_NAMES, NS, Seed, uuid } from './util';
 
 export interface ChamberDef {
@@ -40,6 +40,12 @@ export const CHAMBER_DEFS: ChamberDef[] = [
   { n: 9, doctorN: 8, hospitalName: 'Demo Central Hospital', address: 'House 12, Road 5, Dhanmondi, Dhaka 1205', fee: 800, feeReport: 500, limit: 18, duration: 10, days: [0, 1, 3, 4], start: '18:00', end: '21:00', linked: HOSPITAL_IDS.central, branch: BRANCH_IDS.centralMain },
   { n: 10, doctorN: 9, hospitalName: 'Riverside Clinic & Diagnostics', address: '45 Riverside Avenue, Mirpur-10, Dhaka 1216', fee: 700, feeReport: 400, limit: 20, duration: 0, days: [0, 1, 2, 3, 4], start: '09:00', end: '12:00', linked: HOSPITAL_IDS.riverside, branch: BRANCH_IDS.riversideMain },
   { n: 11, doctorN: 10, hospitalName: 'Lakeview Medical Centre', address: 'Plot 7, Lake Road, Gulshan-2, Dhaka 1212', fee: 1500, feeReport: 900, limit: 12, duration: 10, days: [2, 4, 6], start: '19:00', end: '21:00', linked: HOSPITAL_IDS.lakeview, branch: BRANCH_IDS.lakeviewMain },
+  ...BOOKING_DOCTORS.map((doctor, index) => ({
+    n: index + 12, doctorN: DOCTORS.indexOf(doctor) + 1,
+    hospitalName: 'Demo Central Hospital', address: 'House 12, Road 5, Dhanmondi, Dhaka 1205',
+    fee: 800, feeReport: 400, limit: 24, duration: 15, days: ALL_DAYS,
+    start: '15:00', end: '21:00', linked: HOSPITAL_IDS.central, branch: BRANCH_IDS.centralMain,
+  })),
 ];
 
 export const chamberId = (n: number) => uuid(NS.chamber, n);

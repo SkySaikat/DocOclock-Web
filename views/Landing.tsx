@@ -161,7 +161,7 @@ export const Landing: React.FC<LandingProps> = ({ onNavigate, onLoginRequest, on
               </Button>
               <Button
                 variant="outline"
-                onClick={() => onNavigate('/doctor-login')}
+                onClick={() => onNavigate('/doctor/login')}
                 className="h-16 px-12 text-xl font-display font-black border-2 border-white/40 bg-white/10 text-white hover:bg-white/20 active:scale-95 transition-all backdrop-blur-md w-full sm:w-auto"
               >
                 Doctor Login

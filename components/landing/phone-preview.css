@@ -96,3 +96,9 @@
   85% { opacity: 1; }
   99%, 100% { opacity: 0; transform: scale(1.65); }
 }
+
+.demo-caption { max-width: 340px; padding: 0 8px; text-align: center; }
+.demo-caption span { font-size: 12px; font-weight: 700; color: rgb(var(--color-primary-800)); }
+.demo-caption p { min-height: 2.8em; margin-top: 3px; color: #35483e; line-height: 1.4; font-size: 14px; }
+.demo-controls { max-width: 100%; }
+.demo-controls button { min-width: 25px; }

@@ -2,7 +2,7 @@
 
 Run `npm run dev:mock`. The preview now stubs the app’s real Supabase Auth interface, including role-aware login/logout and `ensure_my_profile`; it does not contact Supabase. Assistant login: **01000000904 / Demo@1234** through the patient login modal’s **Clinic Assistant? Login here**. These are fictional local credentials, not a production account.
 
-`model-rpcs.ts` supplies fictional booking, queue and disabled-pricing responses for UI review. These mocks deliberately do not implement SQL/RLS and do not prove backend security or payment correctness. Use `npm run test:db` and `npm run test:race` for those local checks. Writes last only for that page instance; two tabs do not share data. Payments, real SMS/email, admin verification and external integrations are not exercised. Never deploy the mock build.
+`model-rpcs.ts` supplies fictional booking, queue and disabled-pricing responses for UI review. These mocks deliberately do not implement SQL/RLS and do not prove backend security or payment correctness. Use `npm run test:db` and `npm run test:race` for those local checks. The five booking demo doctors below retain new online visits and their prescriptions across reloads in the same tab. Other fixture changes last for the page instance. Separate tabs have independent demo data. Payments, real SMS/email, admin verification and external integrations are not exercised. Never deploy the mock build.
 
 The historical harness guide below describes fixtures and mechanics; any old claims that production uses browser bcrypt auth, hard-coded rewards, or synthetic public totals are obsolete. Current behavior is recorded in `docs/UPDATED-MODEL-IMPLEMENTATION-2026-12-24.md`.
 
@@ -77,9 +77,21 @@ but in-app navigation only updates the address bar.
 `/`, `/for-doctors` (doctor registration wizard — OTP: **any 6 digits**), `/hospitals`, `/lab-diagnostics`, `/blogs`, `/about-us`, `/contact-us`, `/doctor-login`, `/admin-login`.
 
 ### Real login forms also work
-Every account's password is **`Demo@1234`** (bcrypt hash in `fixtures/people.ts`).
+The original fixture accounts use **`Demo@1234`** (bcrypt hash in `fixtures/people.ts`).
 Doctor: BMDC `DEMO-0001`…`DEMO-0010` · Patient: `nadia.karim@example.test` · Super admin: `superadmin@example.test` ·
 Hospital admin: `hospital.admin@example.test` · Branch manager: `branch.manager@example.test` · Assistant: phone `01000000904`.
+
+### Five booking demo doctors
+
+Use **`doc123`** with the email or BMDC number on the local doctor login. All five see patients at Demo Central Hospital daily from 3 to 9 PM Bangladesh time. To book as Nadia, open `/patient/doctors?as=patient`, pick a doctor and confirm a serial. Sign out and use the doctor login in the same tab to see that appointment.
+
+| Department | Doctor | Email | BMDC |
+|---|---|---|---|
+| Endocrinology | Nila Haque | test1@dococlock.com | DEMO-0012 |
+| Gastroenterology | Sami Karim | test2@dococlock.com | DEMO-0013 |
+| Ophthalmology | Farah Noor | test3@dococlock.com | DEMO-0014 |
+| Pulmonology | Adnan Kabir | test4@dococlock.com | DEMO-0015 |
+| Nephrology | Tania Anwar | test5@dococlock.com | DEMO-0016 |
 
 ### Extra query params
 - `?mockLatency=200` — artificial latency per query in ms (default 25; `0` = next microtask). Handy for checking loading states.

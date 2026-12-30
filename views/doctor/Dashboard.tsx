@@ -101,9 +101,9 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({ onNavigate }) 
   useEffect(() => {
     if (!doctor) {
       if (onNavigate) {
-        onNavigate('/doctor-login');
+        onNavigate('/doctor/login');
       } else {
-        window.location.href = '/doctor-login';
+        window.location.href = '/doctor/login';
       }
       return;
     }

@@ -1,3 +1,4 @@
+import {WorkspaceNotice} from '../../components/layout/WorkspaceNotice';
 import {HospitalAccounts} from '../../components/hospital-admin/HospitalAccounts';
 import React, { useState } from 'react';
 import { Building2, ActivitySquare, Users, Star, FileText, GitBranch, Tag, Clock, Check, X, Plus, Stethoscope, MapPin, Mail } from 'lucide-react';
@@ -15,7 +16,7 @@ type TabType = 'ACCOUNTS' | 'ANALYTICS' | 'ROSTER' | 'BRANCHES' | 'SECTORS' | 'R
 export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavigate }) => {
   const { logout, profile } = useAuth();
   const {
-    loading, loadError, hospital, roster, branches, sectors, doctorRequests, stats, analytics, reviews,
+    loading, loadError, workspaceError, hospital, roster, branches, sectors, doctorRequests, stats, analytics, reviews,
     searchResults, searchDoctors, addDoctorToRoster,
     createBranch, assignBranchManager, createSector,
     approveRequest, rejectRequest, refreshData,
@@ -38,7 +39,7 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
   const [sectorName, setSectorName] = useState('');
   const [sectorBranchId, setSectorBranchId] = useState('');
 
-  const handleLogout = () => { logout(); onNavigate('/'); };
+  const handleLogout = () => { logout(); onNavigate('/hospital-admin/login'); };
 
   const handleApproveRequest = async (id: string) => {
     setSaving(true);
@@ -78,7 +79,8 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
     e.preventDefault();
     if (!sectorName.trim()) return;
     setSaving(true);
-    await createSector(sectorName.trim(), sectorBranchId || undefined);
+    const result=await createSector(sectorName.trim(), sectorBranchId || undefined);
+    if(!result.success){setSaving(false);alert(result.error);return;}
     setSaving(false);
     setSectorName('');
     setSectorBranchId('');
@@ -96,7 +98,7 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
     );
   }
 
-  if(loadError)return <div role="alert" className="p-8">{loadError}<button onClick={()=>void refreshData()} className="ml-3 underline">Retry</button></div>;
+  if(loadError)return <WorkspaceNotice message={loadError} retry={refreshData} signOut={handleLogout}/>;
 
   if (!hospital) {
     return (
@@ -131,6 +133,7 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
       recipientId={profile?.id}
       onNavigateNotification={onNavigate}
     >
+      {workspaceError && !['BRANCHES','SECTORS'].includes(activeTab) ? <WorkspaceNotice message={workspaceError} retry={refreshData}/> : (
         <div className="space-y-8">
           {activeTab === 'ACCOUNTS' && <HospitalAccounts hospitalId={hospital.id} branches={branches} onChange={()=>void refreshData()} />}
           {activeTab === 'ANALYTICS' && <HospitalAnalytics stats={stats} analytics={analytics} />}
@@ -151,12 +154,12 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
               {showBranchForm && (
                 <form onSubmit={handleCreateBranch} className="bg-ink-50 border border-ink-200 rounded-ds-md p-5 space-y-3">
                   <p className="text-xs font-black text-medical-600 uppercase tracking-widest">New Branch</p>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid gap-3 sm:grid-cols-2">
                     <div><label className={labelCls}>Branch Name</label><input required className={inputCls} placeholder="e.g., North Wing" value={branchForm.name} onChange={e => setBranchForm(p => ({ ...p, name: e.target.value }))} /></div>
                     <div><label className={labelCls}>Address</label><input required className={inputCls} placeholder="Full address" value={branchForm.address} onChange={e => setBranchForm(p => ({ ...p, address: e.target.value }))} /></div>
                     <div><label className={labelCls}>Contact Info</label><input className={inputCls} placeholder="Phone / email" value={branchForm.contact_info} onChange={e => setBranchForm(p => ({ ...p, contact_info: e.target.value }))} /></div>
                   </div>
-                  <div className="flex gap-3">
+                  <div className="flex flex-wrap gap-3">
                     <button type="submit" disabled={saving} className="px-5 py-2 bg-medical-500 text-white text-sm font-black rounded-ds-sm disabled:opacity-50">{saving ? 'Creating...' : 'Create Branch'}</button>
                     <button type="button" onClick={() => setShowBranchForm(false)} className="px-5 py-2 bg-ink-200 text-ink-700 text-sm font-black rounded-ds-sm">Cancel</button>
                   </div>
@@ -196,7 +199,7 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
                       {assigningBranch === br.id && (
                         <form onSubmit={handleAssignManager} className="mt-4 pt-4 border-t border-ink-100 space-y-3">
                           <p className="text-xs font-black text-medical-600 uppercase tracking-widest">Assign Branch Manager</p>
-                          <div className="grid grid-cols-2 gap-3">
+                          <div className="grid gap-3 sm:grid-cols-2">
                             <div><label className={labelCls}>Full Name</label><input required className={inputCls} placeholder="Manager name" value={managerForm.full_name} onChange={e => setManagerForm(p => ({ ...p, full_name: e.target.value }))} /></div>
                             <div><label className={labelCls}>Email</label><input required type="email" className={inputCls} placeholder="manager@hospital.com" value={managerForm.email} onChange={e => setManagerForm(p => ({ ...p, email: e.target.value }))} /></div>
                             <div><label className={labelCls}>Password</label><input required type="password" className={inputCls} minLength={12} placeholder="At least 12 characters" value={managerForm.password} onChange={e => setManagerForm(p => ({ ...p, password: e.target.value }))} /></div>
@@ -220,7 +223,7 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
               <h3 className="font-display text-lg font-black text-ink-800">Sectors / Departments ({sectors.length})</h3>
               <form onSubmit={handleCreateSector} className="bg-ink-50 border border-ink-200 rounded-ds-md p-5 space-y-3">
                 <p className="text-xs font-black text-ink-500 uppercase tracking-widest">Create Sector</p>
-                <div className="flex gap-3">
+                <div className="flex flex-wrap gap-3">
                   <input value={sectorName} onChange={e => setSectorName(e.target.value)} placeholder="e.g., Cardiology, Neurology..." className={inputCls + ' flex-1'} />
                   <select value={sectorBranchId} onChange={e => setSectorBranchId(e.target.value)} className={inputCls + ' flex-1'}>
                     <option value="">Hospital-wide</option>
@@ -303,6 +306,7 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
           {activeTab === 'REVIEWS' && <ReviewMonitor reviews={reviews} />}
           {activeTab === 'PRESCRIPTIONS' && <AdminPrescriptionViewer hospitalId={hospital?.id} />}
         </div>
+    )}
     </AdminLayout>
   );
 };

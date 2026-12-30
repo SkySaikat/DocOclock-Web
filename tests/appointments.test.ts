@@ -48,6 +48,12 @@ describe('role routing',()=>{
   expect(routeRedirect('/doctor-login','DOCTOR')).toBe('/doctor/dashboard');
   expect(routeRedirect('/patient/appointments')).toBe('/login');
  });
+ it.each([['/admin','SUPER_ADMIN'],['/doctor','DOCTOR'],['/branch-manager','BRANCH_MANAGER'],['/hospital-admin','HOSPITAL_ADMIN']])('routes signed-out %s dashboard visitors to their own sign-in', (prefix,role)=>{
+  expect(routeRedirect(prefix+'/dashboard')).toBe(prefix+'/login');
+  expect(routeRedirect(prefix+'/login/')).toBeNull();
+  expect(routeRedirect(prefix+'/login',role)).toBe(prefix+'/dashboard');
+  expect(routeRedirect(prefix+'/dashboard','PATIENT')).toBe('/patient/home');
+ });
  it('allows public doctor UUIDs and public search',()=>{
   expect(routeRedirect('/doctor/10000000-0000-0000-0000-000000000003','PATIENT')).toBeNull();
   expect(routeRedirect('/patient/doctors')).toBeNull();
