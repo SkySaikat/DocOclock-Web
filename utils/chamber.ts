@@ -10,7 +10,8 @@ export const timeToMinutes = (timeStr: string): number => {
     // Handle AM/PM
     if (timeStr.toLowerCase().includes('am') || timeStr.toLowerCase().includes('pm')) {
         const [time, modifier] = timeStr.trim().split(' ');
-        let [hours, minutes] = time.split(':').map(Number);
+        let [hours] = time.split(':').map(Number);
+        const minutes = Number(time.split(':')[1]);
 
         if (modifier?.toUpperCase() === 'PM' && hours < 12) hours += 12;
         if (modifier?.toUpperCase() === 'AM' && hours === 12) hours = 0;

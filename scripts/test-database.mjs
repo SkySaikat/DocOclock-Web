@@ -1,4 +1,5 @@
 import {testHospitalAccounts} from './test-hospital-accounts.mjs';
+import {testProvisioningRegistration} from './test-provisioning-registration.mjs';
 import {testUpdatedModel} from './test-updated-model.mjs';
 import {PGlite} from '@electric-sql/pglite';
 import {readFile,readdir} from 'node:fs/promises';
@@ -231,5 +232,6 @@ await db.exec('reset role');
 console.log('PASS: sample listing exclusion, direct booking rejection, and no self-publishing privilege.');
 await testUpdatedModel(db,asRole,{patient,other,doctor,chamber,assistant,today,date,later});
 await testHospitalAccounts(db,asRole);
+await testProvisioningRegistration(db,asRole);
 await db.close();
 console.log('PASS: anonymous isolation, private profiles, role escalation denial, cross-patient isolation, queue redaction, idempotency, duplicates, serial allocation, cancellation notifications, consultation transitions prescription atomicity/isolation, paid-status authorization, reschedule rollback, and rate-limit boundaries/privileges.');

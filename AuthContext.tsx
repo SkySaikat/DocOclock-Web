@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { supabase } from './supabase';
 import { UserRole } from './types';
 import { PatientStorage, DoctorStorage, AdminStorage, BranchManagerStorage, AssistantStorage } from './storage';
+import { registrationStatusMessage } from './utils/registration';
 
 interface AuthContextType {
   user: any | null; profile: any | null; userRole: UserRole | undefined; loading: boolean;
@@ -29,7 +30,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({children}) 
     const {data,error}=await supabase.rpc('ensure_my_profile');
     if(epoch!==sessionEpoch.current) return null;
     if(error || !data) throw new Error('Your account could not be loaded. Please retry sign-in.');
-    if(data.registration_status!=='approved') { await supabase.auth.signOut(); throw new Error('Your account is awaiting approval.'); }
+    if(data.registration_status!=='approved') { await supabase.auth.signOut(); throw new Error(registrationStatusMessage(data.registration_status,data.registration_rejection_reason)); }
     const safe={...data,name:data.full_name,imageUrl:data.image_url,image:data.image_url};
     clearCachedProfiles();
     const role=safe.role as UserRole;
@@ -79,7 +80,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({children}) 
       if(passwordError) throw passwordError;
       const {password:_,...details}=data;
       const {error}=await supabase.rpc('complete_registration',{p_data:details,p_role:role});
-      if(error) throw new Error('Registration could not be completed. Check your details and try again.');
+      if(error) throw new Error(error.message || 'Registration could not be completed. Check your details and try again.');
       if(role===UserRole.DOCTOR) { await supabase.auth.signOut(); return {success:true,error:'PENDING_APPROVAL'}; }
       await refreshProfile(); return {success:true};
     } catch(err) { return {success:false,error:err instanceof Error ? err.message : 'Registration failed.'}; }

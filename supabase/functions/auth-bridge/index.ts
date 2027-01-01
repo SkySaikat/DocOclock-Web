@@ -70,7 +70,10 @@ Deno.serve(async req => {
     lookup=column==='bmdc_number'?lookup.ilike(column,identifier.replace(/[%_]/g,'')):lookup.eq(column,identifier);
     const {data:profile,error:profileError}=await lookup.maybeSingle();
     if(profileError || !profile || profile.role!==role) throw deny();
-    if(profile.registration_status!=='approved') return reply({error:'Your account is awaiting approval. Contact the clinic or administrator.'},403);
+    if(profile.registration_status!=='approved') {
+      const statusMessages:Record<string,string>={pending:'Your account is awaiting approval. You can sign in once it is approved — for doctors, after BMDC verification; for hospital-created assistants, after your doctor approves.',rejected:'Your application was not approved. Contact support for the reason and how to re-apply.',suspended:'Your account has been suspended and access is revoked. Contact your hospital administrator or platform support.'};
+      return reply({error:statusMessages[profile.registration_status] || 'Your account is not active. Contact support.'},403);
+    }
     const email=profile.email || `${profile.id}@accounts.dococlock.invalid`;
     const client=publicClient();
     if(!profile.auth_user_id) {

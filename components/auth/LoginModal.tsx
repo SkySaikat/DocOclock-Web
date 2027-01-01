@@ -7,6 +7,8 @@ import { UserRole, Gender } from '../../types';
 import { useAuth } from '../../AuthContext';
 import { useEmailOTP } from '../../hooks/useEmailOTP';
 import { useGoogleAuth } from '../../hooks/useGoogleAuth';
+import { PatientStorage } from '../../storage';
+import { validatePatientRegistration } from '../../utils/registration';
 
 interface LoginModalProps {
   onClose: () => void;
@@ -115,6 +117,9 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onClose, onLoginSuccess,
       setError("Please fill in your name and password.");
       return;
     }
+    const invalid = validatePatientRegistration({ name, email: signupEmail, phone: signupData.phone || '', age: signupData.age || '' });
+    if (invalid) { setError(invalid); return; }
+    if (signupPassword.length < 12) { setError('Use a password with at least 12 characters.'); return; }
 
     if (!isVerified) {
       setError("Please verify your email first.");

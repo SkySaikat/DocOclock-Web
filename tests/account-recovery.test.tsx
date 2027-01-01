@@ -62,7 +62,17 @@ it('accepts a legacy recovery session fragment', async () => {
   expect(location.hash).toBe('');
   expect(auth.setSession).toHaveBeenCalledWith({access_token:'test-access', refresh_token:'test-refresh'});
 });
-it.each(['','?error_code=otp_expired&code=sample','?type=signup&token_hash=sample','#access_token=test&refresh_token=test&type=invite'])('rejects an invalid link even with a prior session (%s)', async suffix => {
+it('accepts a staff invite link so the invitee sets their own password', async () => {
+  openReset('#type=invite&access_token=sample&refresh_token=sample');
+  await screen.findByLabelText(/New password/);
+  expect(location.hash).toBe('');
+});
+it('accepts an invite token hash', async () => {
+  openReset('?type=invite&token_hash=sample');
+  await screen.findByLabelText(/New password/);
+  expect(auth.verifyOtp).toHaveBeenCalledWith({type:'invite', token_hash:'sample'});
+});
+it.each(['','?error_code=otp_expired&code=sample','?type=signup&token_hash=sample'])('rejects an invalid link even with a prior session (%s)', async suffix => {
   openReset(suffix);
   await screen.findByRole('link', {name:/Request a new/});
   expect(screen.queryByLabelText(/New password/)).toBeNull();

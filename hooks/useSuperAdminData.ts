@@ -146,11 +146,10 @@ export const useSuperAdminData = () => {
     }
   };
 
-  const rejectDoctor = async (id: string) => {
+  const rejectDoctor = async (id: string, reason: string) => {
     try {
       const doctor = pendingDoctors.find(d => d.id === id);
-
-      const { error } = await supabase.rpc('set_user_registration_status', { p_user: id, p_status: 'rejected' });
+      const { error } = await supabase.rpc('reject_doctor_application',{p_doctor:id,p_reason:reason});
 
       if (error) throw error;
       setPendingDoctors(prev => prev.filter(doc => doc.id !== id));
@@ -238,9 +237,9 @@ export const useSuperAdminData = () => {
     }
   };
 
-  const assignHospitalAdmin = async (hospitalId: string, email: string, fullName: string, password: string) => {
+  const assignHospitalAdmin = async (hospitalId: string, email: string, fullName: string) => {
     try {
-      await createHospitalAccount({hospitalId,role:'HOSPITAL_ADMIN',email,name:fullName,password});
+      await createHospitalAccount({hospitalId,role:'HOSPITAL_ADMIN',email,name:fullName});
       await fetchAllHospitals();
       return { success: true };
     } catch (error: any) {

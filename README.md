@@ -18,15 +18,19 @@ policies, support phone and business name are recorded by the super admin
 
 ## Roles and registration
 
-| Role | How they join | Approved by |
-| --- | --- | --- |
-| Patient | Google sign-in or email OTP in the app | Automatic (mobile verification required before paid/free serial use) |
-| Doctor | Apply at `/for-doctors` with BMDC number, specialty, chamber, schedule and fees | Super admin, after BMDC/identity/chamber verification; login and listing blocked until approved |
-| Hospital | Register at `/hospitals/register` | Super admin approves the request, then provisions the hospital-admin account |
-| Hospital admin | Provisioned by super admin (server-side account creation) | Super admin |
-| Assistant | Created by their doctor, or by the hospital admin for a roster doctor | Doctor approves hospital-created assistants before queue access |
-| Branch manager | Created by hospital admin for an existing branch | Hospital admin |
-| Super admin | Seeded only — no public registration | Platform owner |
+| Role           | How they join                                                                                 | Approved by                                                                                     |
+| -------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Patient        | Google sign-in or email OTP in the app                                                        | Automatic (mobile verification required before paid/free serial use)                            |
+| Doctor         | Apply at `/for-doctors` with BMDC number, specialty, chamber, schedule and fees               | Super admin, after BMDC/identity/chamber verification; login and listing blocked until approved |
+| Hospital       | Register at `/hospitals/register`                                                             | Super admin approves the request, then provisions the hospital-admin account                    |
+| Hospital admin | Invited by email by super admin (server-side provisioning)                                    | Super admin; replacing one suspends the previous                                                |
+| Assistant      | Invited by email by their doctor, or by the hospital admin for a roster doctor                | Doctor approves hospital-created assistants before sign-in/queue access                         |
+| Branch manager | Hospital admin creates the branch first (inline in Accounts if needed), then invites by email | Hospital admin                                                                                  |
+| Super admin    | Seeded only — no public registration                                                          | Platform owner                                                                                  |
+
+Nobody types a password for another person: staff accounts are email
+invitations and each person sets their own password. Rejected/suspended
+accounts get a distinct sign-in message (rejections include the reason).
 
 ## Stack
 
@@ -53,18 +57,20 @@ npm run typecheck   # TypeScript
 npm test            # vitest unit/component tests
 npm run test:db     # applies every migration to isolated PostgreSQL (PGlite) + DB regressions
 npm run build       # production build + SEO generation
+npm run lint        # ESLint (legacy debt = warnings, counts in eslint.config.js)
+npm run format:check # Prettier on the scoped file list in package.json
 npm run check       # all of the above
 ```
 
-CI (`.github/workflows/quality.yml`) runs typecheck, tests, DB tests, the
-concurrent-booking race test, `npm audit`, build and SEO checks on every push
-and pull request.
+CI (`.github/workflows/quality.yml`) runs typecheck, lint, format check,
+tests, DB tests, the concurrent-booking race test, `npm audit`, build, SEO
+checks and a gitleaks secret scan on every push and pull request.
 
 ## Database
 
 Schema changes are ordered SQL files in `supabase/migrations/`
-(`YYYYMMDDNNNN_description.sql`). Never edit an applied migration; add a new
-one. Apply to staging first, run `npm run test:db`, then apply to production
+(`YYYYMMDDNNNN_description.sql`; see `supabase/migrations/README.md`). Never
+edit an applied migration; add a new one. Apply to staging first, run `npm run test:db`, then apply to production
 and deploy any changed Edge Functions in `supabase/functions/`. Root-level
 `SETUP_DOCOCLOCK.sql` / `MIGRATION_*.sql` are legacy bootstrap history — new
 work goes in `supabase/migrations/` only.

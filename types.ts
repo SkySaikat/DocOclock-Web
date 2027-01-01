@@ -11,7 +11,7 @@ export enum UserRole {
   ASSISTANT = 'ASSISTANT',
 }
 
-export type RegistrationStatus = 'pending' | 'approved' | 'rejected';
+export type RegistrationStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
 
 export type Relationship = 'Self' | 'Daughter' | 'Son' | 'Spouse' | 'Parent' | 'Other';
 // Statuses updated for strict queue management

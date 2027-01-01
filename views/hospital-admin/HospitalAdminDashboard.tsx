@@ -38,7 +38,7 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
 
   // Branch manager assignment
   const [assigningBranch, setAssigningBranch] = useState<string | null>(null);
-  const [managerForm, setManagerForm] = useState({ email: '', full_name: '', password: '' });
+  const [managerForm, setManagerForm] = useState({ email: '', full_name: '' });
 
   // Branch/sector edit + delete (named two-step confirmations)
   const [editingBranch, setEditingBranch] = useState<string | null>(null);
@@ -82,9 +82,9 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
     e.preventDefault();
     if (!assigningBranch) return;
     setSaving(true);
-    const result = await assignBranchManager(assigningBranch, managerForm.email, managerForm.full_name, managerForm.password);
+    const result = await assignBranchManager(assigningBranch, managerForm.email, managerForm.full_name);
     setSaving(false);
-    if (result.success) { setManagerForm({ email: '', full_name: '', password: '' }); setAssigningBranch(null); }
+    if (result.success) { setManagerForm({ email: '', full_name: '' }); setAssigningBranch(null); }
     else alert('Failed: ' + result.error);
   };
 
@@ -252,7 +252,7 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
                         </div>
                         <div className="flex flex-wrap gap-2 shrink-0">
                           <button
-                            onClick={() => { setAssigningBranch(br.id); setManagerForm({ email: '', full_name: '', password: '' }); }}
+                            onClick={() => { setAssigningBranch(br.id); setManagerForm({ email: '', full_name: '' }); }}
                             className="flex items-center gap-1.5 px-3 py-1.5 bg-medical-500 text-white text-xs font-black rounded-ds-sm"
                           >
                             <Mail size={12} /> {br.manager ? 'Reassign Manager' : 'Assign Manager'}
@@ -302,12 +302,12 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
                         <form onSubmit={handleAssignManager} className="mt-4 pt-4 border-t border-ink-100 space-y-3">
                           <p className="text-xs font-black text-medical-600 uppercase tracking-widest">Assign Branch Manager</p>
                           <div className="grid gap-3 sm:grid-cols-2">
-                            <div><label className={labelCls}>Full Name</label><input required className={inputCls} placeholder="Manager name" value={managerForm.full_name} onChange={e => setManagerForm(p => ({ ...p, full_name: e.target.value }))} /></div>
-                            <div><label className={labelCls}>Email</label><input required type="email" className={inputCls} placeholder="manager@hospital.com" value={managerForm.email} onChange={e => setManagerForm(p => ({ ...p, email: e.target.value }))} /></div>
-                            <div><label className={labelCls}>Password</label><input required type="password" className={inputCls} minLength={12} placeholder="At least 12 characters" value={managerForm.password} onChange={e => setManagerForm(p => ({ ...p, password: e.target.value }))} /></div>
+                            <div><label className={labelCls}>Full Name</label><input required autoComplete="off" name="branch-manager-name" className={inputCls} placeholder="Manager name" value={managerForm.full_name} onChange={e => setManagerForm(p => ({ ...p, full_name: e.target.value }))} /></div>
+                            <div><label className={labelCls}>Email</label><input required type="email" autoComplete="off" name="branch-manager-email" className={inputCls} placeholder="manager@hospital.com" value={managerForm.email} onChange={e => setManagerForm(p => ({ ...p, email: e.target.value }))} /></div>
+                            <p className="text-xs text-ink-500 sm:col-span-2">The manager receives an email invitation and sets their own password.</p>
                           </div>
                           <div className="flex gap-2">
-                            <button type="submit" disabled={saving} className="px-4 py-2 bg-medical-500 text-white text-xs font-black rounded-ds-sm disabled:opacity-50">{saving ? 'Saving...' : 'Assign'}</button>
+                            <button type="submit" disabled={saving} className="px-4 py-2 bg-medical-500 text-white text-xs font-black rounded-ds-sm disabled:opacity-50">{saving ? 'Sending...' : 'Send invitation'}</button>
                             <button type="button" onClick={() => setAssigningBranch(null)} className="px-4 py-2 bg-ink-200 text-ink-700 text-xs font-black rounded-ds-sm">Cancel</button>
                           </div>
                         </form>

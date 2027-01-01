@@ -6,6 +6,7 @@ import { useAuth } from '../../AuthContext';
 import { UserRole } from '../../types';
 import { useEmailOTP } from '../../hooks/useEmailOTP';
 import { supabase } from '../../supabase';
+import { validateDoctorApplication } from '../../utils/registration';
 
 
 interface DoctorLandingProps {
@@ -26,6 +27,15 @@ export const DoctorLanding: React.FC<DoctorLandingProps> = ({ onNavigate }) => {
     email: '',
     password: '',
     idPhotoUrl: '',
+    degrees: '',
+    chamberName: '',
+    chamberAddress: '',
+    consultationFee: '',
+    reportFee: '',
+    scheduleDays: [] as string[],
+    scheduleStart: '17:00',
+    scheduleEnd: '21:00',
+    maxPatients: '30',
   });
   const [idPhotoPreview, setIdPhotoPreview] = useState<string>('');
   const [uploadingId, setUploadingId] = useState(false);
@@ -101,6 +111,9 @@ export const DoctorLanding: React.FC<DoctorLandingProps> = ({ onNavigate }) => {
       setError('Please verify your email first.');
       return;
     }
+    const invalid = validateDoctorApplication({ ...formData, name: formData.name });
+    if (invalid) { setError(invalid); return; }
+    if (formData.password.length < 12) { setError('Use a password with at least 12 characters.'); return; }
     setIsLoading(true);
     setError(null);
 
@@ -349,7 +362,7 @@ export const DoctorLanding: React.FC<DoctorLandingProps> = ({ onNavigate }) => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-black text-ink-500 uppercase tracking-widest mb-2">BMDC Reg. Number</label>
-                <input name="bmdcNumber" required placeholder="A-XXXXX" value={formData.bmdcNumber} onChange={handleInputChange} className="w-full p-3 border border-slate-200 rounded-xl bg-ink-50 outline-none" />
+                <input name="bmdcNumber" required autoComplete="off" placeholder="A-XXXXX" value={formData.bmdcNumber} onChange={handleInputChange} className="w-full p-3 border border-slate-200 rounded-xl bg-ink-50 outline-none" />
               </div>
               <div>
                 <label className="block text-xs font-black text-ink-500 uppercase tracking-widest mb-2">Primary Specialty</label>
@@ -364,8 +377,61 @@ export const DoctorLanding: React.FC<DoctorLandingProps> = ({ onNavigate }) => {
             </div>
             <div>
               <label className="block text-xs font-black text-ink-500 uppercase tracking-widest mb-2">Password</label>
-              <input name="password" type="password" required placeholder="••••••••" value={formData.password} onChange={handleInputChange} className="w-full p-3 border border-slate-200 rounded-xl bg-ink-50 outline-none" />
+              <input name="password" type="password" required autoComplete="new-password" minLength={12} placeholder="At least 12 characters" value={formData.password} onChange={handleInputChange} className="w-full p-3 border border-slate-200 rounded-xl bg-ink-50 outline-none" />
             </div>
+
+            <fieldset className="space-y-4 rounded-2xl border border-slate-200 p-4">
+              <legend className="px-2 text-xs font-black text-ink-500 uppercase tracking-widest">First Chamber, Schedule &amp; Fees</legend>
+              <p className="text-xs text-ink-500">Published only after BMDC verification. You can add more chambers later.</p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-black text-ink-500 uppercase tracking-widest mb-2">Degrees</label>
+                  <input name="degrees" autoComplete="off" placeholder="MBBS, FCPS…" value={formData.degrees} onChange={handleInputChange} className="w-full p-3 border border-slate-200 rounded-xl bg-ink-50 outline-none" />
+                </div>
+                <div>
+                  <label className="block text-xs font-black text-ink-500 uppercase tracking-widest mb-2">Chamber Name</label>
+                  <input name="chamberName" autoComplete="off" placeholder="e.g. Example Diagnostic Centre" value={formData.chamberName} onChange={handleInputChange} className="w-full p-3 border border-slate-200 rounded-xl bg-ink-50 outline-none" />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-black text-ink-500 uppercase tracking-widest mb-2">Chamber Address</label>
+                <input name="chamberAddress" autoComplete="off" placeholder="Full chamber address" value={formData.chamberAddress} onChange={handleInputChange} className="w-full p-3 border border-slate-200 rounded-xl bg-ink-50 outline-none" />
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-black text-ink-500 uppercase tracking-widest mb-2">Consultation Fee (৳)</label>
+                  <input name="consultationFee" type="number" min="0" max="100000" inputMode="numeric" placeholder="800" value={formData.consultationFee} onChange={handleInputChange} className="w-full p-3 border border-slate-200 rounded-xl bg-ink-50 outline-none" />
+                </div>
+                <div>
+                  <label className="block text-xs font-black text-ink-500 uppercase tracking-widest mb-2">Report Fee (৳)</label>
+                  <input name="reportFee" type="number" min="0" max="100000" inputMode="numeric" placeholder="0" value={formData.reportFee} onChange={handleInputChange} className="w-full p-3 border border-slate-200 rounded-xl bg-ink-50 outline-none" />
+                </div>
+                <div>
+                  <label className="block text-xs font-black text-ink-500 uppercase tracking-widest mb-2">Max Patients / Day</label>
+                  <input name="maxPatients" type="number" min="1" max="200" inputMode="numeric" value={formData.maxPatients} onChange={handleInputChange} className="w-full p-3 border border-slate-200 rounded-xl bg-ink-50 outline-none" />
+                </div>
+              </div>
+              <div>
+                <span className="block text-xs font-black text-ink-500 uppercase tracking-widest mb-2">Chamber Days</span>
+                <div className="flex flex-wrap gap-2">
+                  {[['0','Sun'],['1','Mon'],['2','Tue'],['3','Wed'],['4','Thu'],['5','Fri'],['6','Sat']].map(([day,label]) => (
+                    <label key={day} className="flex items-center gap-1 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-bold">
+                      <input type="checkbox" checked={formData.scheduleDays.includes(day)} onChange={e => setFormData(prev => ({ ...prev, scheduleDays: e.target.checked ? [...prev.scheduleDays, day] : prev.scheduleDays.filter(d => d !== day) }))} /> {label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-black text-ink-500 uppercase tracking-widest mb-2">Starts</label>
+                  <input name="scheduleStart" type="time" value={formData.scheduleStart} onChange={handleInputChange} className="w-full p-3 border border-slate-200 rounded-xl bg-ink-50 outline-none" />
+                </div>
+                <div>
+                  <label className="block text-xs font-black text-ink-500 uppercase tracking-widest mb-2">Ends</label>
+                  <input name="scheduleEnd" type="time" value={formData.scheduleEnd} onChange={handleInputChange} className="w-full p-3 border border-slate-200 rounded-xl bg-ink-50 outline-none" />
+                </div>
+              </div>
+            </fieldset>
 
             {/* ID Photo Upload */}
             <div>

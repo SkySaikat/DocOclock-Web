@@ -24,7 +24,7 @@ export const HospitalManager: React.FC = () => {
   const [saving, setSaving] = useState(false);
 
   const [hospForm, setHospForm] = useState({ name: '', address: '', contact_info: '' });
-  const [adminForm, setAdminForm] = useState({ email: '', full_name: '', password: '' });
+  const [adminForm, setAdminForm] = useState({ email: '', full_name: '' });
   const [branchForm, setBranchForm] = useState({ name: '', address: '', contact_info: '' });
 
   const handleCreateHospital = async (e: React.FormEvent) => {
@@ -44,10 +44,10 @@ export const HospitalManager: React.FC = () => {
     e.preventDefault();
     if (!showAssignAdmin) return;
     setSaving(true);
-    const result = await assignHospitalAdmin(showAssignAdmin, adminForm.email, adminForm.full_name, adminForm.password);
+    const result = await assignHospitalAdmin(showAssignAdmin, adminForm.email, adminForm.full_name);
     setSaving(false);
     if (result.success) {
-      setAdminForm({ email: '', full_name: '', password: '' });
+      setAdminForm({ email: '', full_name: '' });
       setShowAssignAdmin(null);
     } else {
       alert('Failed: ' + result.error);
@@ -200,7 +200,7 @@ export const HospitalManager: React.FC = () => {
                           )}
                         </div>
                         <button
-                          onClick={() => { setShowAssignAdmin(h.id); setAdminForm({ email: '', full_name: '', password: '' }); }}
+                          onClick={() => { setShowAssignAdmin(h.id); setAdminForm({ email: '', full_name: '' }); }}
                           className="btn-sheen flex items-center gap-1.5 px-3 py-1.5 bg-medical-500 text-white text-xs font-black rounded-full"
                         >
                           <Mail size={12} /> {h.owner ? 'Reassign Admin' : 'Assign Admin'}
@@ -210,19 +210,15 @@ export const HospitalManager: React.FC = () => {
                       {/* Assign Admin Form */}
                       {showAssignAdmin === h.id && (
                         <form onSubmit={handleAssignAdmin} className="bg-white rounded-xl p-4 border border-medical-100 space-y-3">
-                          <p className="text-xs font-black text-medical-600 uppercase tracking-widest">Create Hospital Admin</p><p className="text-sm text-ink-500">Use a new account email. Existing accounts are never overwritten. Confirm the recipient and share the initial password privately.</p>
+                          <p className="text-xs font-black text-medical-600 uppercase tracking-widest">Create Hospital Admin</p><p className="text-sm text-ink-500">Use a new account email. Existing accounts are never overwritten. The admin receives an email invitation and sets their own password. Replacing an admin suspends the previous one.</p>
                           <div className="grid grid-cols-2 gap-3">
                             <div>
                               <label className={labelCls}>Full Name</label>
-                              <input required className={inputCls} placeholder="Admin name" value={adminForm.full_name} onChange={e => setAdminForm(p => ({ ...p, full_name: e.target.value }))} />
+                              <input required autoComplete="off" name="hospital-admin-name" className={inputCls} placeholder="Admin name" value={adminForm.full_name} onChange={e => setAdminForm(p => ({ ...p, full_name: e.target.value }))} />
                             </div>
                             <div>
                               <label className={labelCls}>Email</label>
-                              <input required type="email" className={inputCls} placeholder="admin@hospital.com" value={adminForm.email} onChange={e => setAdminForm(p => ({ ...p, email: e.target.value }))} />
-                            </div>
-                            <div>
-                              <label className={labelCls}>Password</label>
-                              <input required type="password" className={inputCls} minLength={12} placeholder="At least 12 characters" value={adminForm.password} onChange={e => setAdminForm(p => ({ ...p, password: e.target.value }))} />
+                              <input required type="email" autoComplete="off" name="hospital-admin-email" className={inputCls} placeholder="admin@hospital.com" value={adminForm.email} onChange={e => setAdminForm(p => ({ ...p, email: e.target.value }))} />
                             </div>
                           </div>
                           <div className="flex gap-2">
