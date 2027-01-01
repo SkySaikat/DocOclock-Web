@@ -4,8 +4,8 @@ import { useToast } from '../ToastProvider';
 
 interface ApprovalQueueProps {
   pendingDoctors: any[];
-  onApprove: (id: string, evidence:string, agreement:string) => Promise<{ success: boolean }>;
-  onReject: (id: string) => Promise<{ success: boolean }>;
+  onApprove: (id: string, evidence:string, agreement:string) => Promise<{ success: boolean; error?: string }>;
+  onReject: (id: string) => Promise<{ success: boolean; error?: string }>;
 }
 
 export const ApprovalQueue: React.FC<ApprovalQueueProps> = ({ pendingDoctors, onApprove, onReject }) => {
@@ -22,7 +22,7 @@ export const ApprovalQueue: React.FC<ApprovalQueueProps> = ({ pendingDoctors, on
     if (result.success) {
       setVerification(null);setEvidence('');setAgreement('');setChecked(false);showToast('Verification recorded and doctor approved', 'success');
     } else {
-      showToast('Failed to approve doctor', 'error');
+      showToast(result.error || 'Failed to approve doctor', 'error');
     }
   };
 
@@ -31,7 +31,7 @@ export const ApprovalQueue: React.FC<ApprovalQueueProps> = ({ pendingDoctors, on
     if (result.success) {
       showToast('Doctor application rejected', 'warning');
     } else {
-      showToast('Failed to reject doctor', 'error');
+      showToast(result.error || 'Failed to reject doctor', 'error');
     }
   };
 

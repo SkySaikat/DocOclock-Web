@@ -3,8 +3,7 @@ import { PROFILE_FIELDS } from '../utils/profileFields';
 import { useState, useCallback, useEffect } from 'react';
 import { supabase } from '../supabase';
 import { Doctor, PatientProfile } from '../types';
-import bcrypt from 'bcryptjs';
-import { createNotification } from '../storage';
+import { resetUserPasswordViaServer } from '../utils/staffAccounts';
 
 export interface HospitalWithDetails {
   id: string;
@@ -136,21 +135,14 @@ export const useSuperAdminData = () => {
       setPendingDoctors(prev => prev.filter(doc => doc.id !== id));
       fetchStats();
 
-      if (doctor) {
-        sendDoctorStatusEmail(doctor.email, doctor.full_name, 'approved');
-        createNotification({
-          recipient_id: id,
-          title: 'Account Approved',
-          body: 'Your doctor account has been approved. You can now log in and start seeing patients.',
-          type: 'approval_status',
-          link: '/doctor/dashboard',
-        });
-      }
+      // Approval notice is created server-side by the registration-status
+      // trigger (migration 202701010003); client inserts are RLS-denied.
+      if (doctor) sendDoctorStatusEmail(doctor.email, doctor.full_name, 'approved');
 
       return { success: true };
-    } catch (error) {
+    } catch (error: any) {
       console.error("Failed to approve doctor", error);
-      return { success: false };
+      return { success: false, error: error?.message || 'Failed to approve doctor' };
     }
   };
 
@@ -158,37 +150,26 @@ export const useSuperAdminData = () => {
     try {
       const doctor = pendingDoctors.find(d => d.id === id);
 
-      const { error } = await supabase
-        .from('profiles')
-        .update({ registration_status: 'rejected' })
-        .eq('id', id);
+      const { error } = await supabase.rpc('set_user_registration_status', { p_user: id, p_status: 'rejected' });
 
       if (error) throw error;
       setPendingDoctors(prev => prev.filter(doc => doc.id !== id));
 
-      if (doctor) {
-        sendDoctorStatusEmail(doctor.email, doctor.full_name, 'rejected');
-        createNotification({
-          recipient_id: id,
-          title: 'Account Application Update',
-          body: 'Your doctor account application was not approved at this time. Please contact support for more information.',
-          type: 'approval_status',
-        });
-      }
+      // Rejection notice is created server-side by trigger; see approveDoctor.
+      if (doctor) sendDoctorStatusEmail(doctor.email, doctor.full_name, 'rejected');
 
       return { success: true };
-    } catch (error) {
+    } catch (error: any) {
       console.error("Failed to reject doctor", error);
-      return { success: false };
+      return { success: false, error: error?.message || 'Failed to reject doctor' };
     }
   };
 
-  const updateUserStatus = async (userId: string, newStatus: 'approved' | 'rejected' | 'pending') => {
+  const updateUserStatus = async (userId: string, newStatus: 'approved' | 'rejected' | 'pending' | 'suspended') => {
     try {
-      const { error } = await supabase
-        .from('profiles')
-        .update({ registration_status: newStatus })
-        .eq('id', userId);
+      // Server RPC enforces super-admin + doctor-verification gate and audits;
+      // the applicant notice is created by trigger, not the client.
+      const { error } = await supabase.rpc('set_user_registration_status', { p_user: userId, p_status: newStatus });
 
       if (error) throw error;
       await Promise.all([fetchStats(), fetchPendingDoctors()]);
@@ -200,13 +181,9 @@ export const useSuperAdminData = () => {
 
   const resetUserPassword = async (userId: string, newStrValue: string) => {
     try {
-      const hashed = await bcrypt.hash(newStrValue, 10);
-      const { error } = await supabase
-        .from('profiles')
-        .update({ password: hashed })
-        .eq('id', userId);
-
-      if (error) throw error;
+      // Supabase Auth password set server-side (staff-account Edge Function);
+      // the browser never hashes or writes password material.
+      await resetUserPasswordViaServer(userId, newStrValue);
       return { success: true };
     } catch (error: any) {
       return { success: false, error: error.message };

@@ -7,7 +7,7 @@ import { PanelHeader } from './manage/PanelHeader';
 import { PatientAvatar } from './queue/PatientAvatar';
 import { useToast } from '../ToastProvider';
 import { useAuth } from '../../AuthContext';
-import bcrypt from 'bcryptjs';
+import { createAssistantAccount } from '../../utils/staffAccounts';
 
 export const AssistantManager = () => {
   const { profile } = useAuth();
@@ -43,30 +43,28 @@ export const AssistantManager = () => {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash(formData.password, salt);
-
-    const permissions = {
-      manage_queue: formData.manage_queue,
-      manage_appointments: formData.manage_appointments,
-    };
-
-    const { error } = await supabase.from('profiles').insert({
-      full_name: formData.full_name,
-      phone: formData.phone,
-      password: hashedPassword,
-      role: 'ASSISTANT',
-      parent_id: profile?.id,
-      permissions: permissions,
-      registration_status: 'approved'
-    });
-
-    if (!error) {
+    if (formData.password.length < 12) {
+      showToast('Password must be at least 12 characters.', 'error');
+      return;
+    }
+    try {
+      // Server-side provisioning (staff-account Edge Function + Supabase
+      // Auth); the browser never hashes or writes password material.
+      await createAssistantAccount({
+        name: formData.full_name.trim(),
+        phone: formData.phone.trim(),
+        password: formData.password,
+        permissions: {
+          manage_queue: formData.manage_queue,
+          manage_appointments: formData.manage_appointments,
+        },
+      });
       setIsCreating(false);
       setFormData({ full_name: '', phone: '', password: '', manage_queue: true, manage_appointments: true });
+      showToast('Assistant account created. Share the password privately; they sign in with their mobile number.', 'success');
       fetchAssistants();
-    } else {
-      showToast('Error creating assistant: ' + error.message, 'error');
+    } catch (error: any) {
+      showToast('Error creating assistant: ' + (error?.message || 'Please retry.'), 'error');
     }
   };
 

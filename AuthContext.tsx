@@ -5,7 +5,6 @@ import { PatientStorage, DoctorStorage, AdminStorage, BranchManagerStorage, Assi
 
 interface AuthContextType {
   user: any | null; profile: any | null; userRole: UserRole | undefined; loading: boolean;
-  setProfile: (p: any) => void; setUserRole: (r: UserRole) => void;
   refreshProfile: () => Promise<any>;
   login: (identifier: string, password: string, role: UserRole) => Promise<{success: boolean; error?: string}>;
   signup: (data: any, role: UserRole) => Promise<{success: boolean; error?: string}>;
@@ -18,13 +17,15 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({children}) 
   const sessionEpoch=useRef(0);
   const [user,setUser]=useState<any>(null);
   const [profile,setProfile]=useState<any>(null);
-  const [userRole,setUserRole]=useState<UserRole>();
+  // Role is derived from the server profile only; there is no client setter
+  // a spoofed local state could use to escalate.
+  const userRole = (profile?.role as UserRole | undefined) || undefined;
   const [loading,setLoading]=useState(true);
   const refreshProfile=useCallback(async () => {
     const epoch=sessionEpoch.current;
     const {data:{user:verified},error:authError}=await supabase.auth.getUser();
     if(epoch!==sessionEpoch.current) return null;
-    if(authError || !verified) { clearCachedProfiles(); setUser(null); setProfile(null); setUserRole(undefined); return null; }
+    if(authError || !verified) { clearCachedProfiles(); setUser(null); setProfile(null); return null; }
     const {data,error}=await supabase.rpc('ensure_my_profile');
     if(epoch!==sessionEpoch.current) return null;
     if(error || !data) throw new Error('Your account could not be loaded. Please retry sign-in.');
@@ -38,17 +39,17 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({children}) 
     else if(role===UserRole.BRANCH_MANAGER) BranchManagerStorage.set(safe);
     else if(role===UserRole.SUPER_ADMIN || role===UserRole.HOSPITAL_ADMIN) AdminStorage.set(safe);
     else throw new Error('Unsupported account type');
-    setUser(verified); setProfile(safe); setUserRole(role);
+    setUser(verified); setProfile(safe);
     return safe;
   },[]);
   useEffect(() => {
     let active=true;
     clearCachedProfiles(); // Browser caches are never proof of authentication.
     const timeout=setTimeout(() => { if(active) setLoading(false); },12000);
-    const refresh=() => refreshProfile().catch(() => { if(active) { clearCachedProfiles(); setProfile(null); setUserRole(undefined); } }).finally(() => { if(active) setLoading(false); clearTimeout(timeout); });
+    const refresh=() => refreshProfile().catch(() => { if(active) { clearCachedProfiles(); setProfile(null); } }).finally(() => { if(active) setLoading(false); clearTimeout(timeout); });
     void refresh();
     const {data:{subscription}}=supabase.auth.onAuthStateChange(event => {
-      if(event==='SIGNED_OUT') { sessionEpoch.current++; clearCachedProfiles(); setUser(null); setProfile(null); setUserRole(undefined); }
+      if(event==='SIGNED_OUT') { sessionEpoch.current++; clearCachedProfiles(); setUser(null); setProfile(null); }
       // Avoid awaiting Supabase calls inside its auth lock.
       else if(event==='SIGNED_IN' || event==='TOKEN_REFRESHED') setTimeout(() => { if(active) void refresh(); },0);
     });
@@ -83,7 +84,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({children}) 
       await refreshProfile(); return {success:true};
     } catch(err) { return {success:false,error:err instanceof Error ? err.message : 'Registration failed.'}; }
   };
-  const logout=useCallback(() => { sessionEpoch.current++; clearCachedProfiles(); setUser(null); setProfile(null); setUserRole(undefined); void supabase.auth.signOut(); },[]);
-  return <AuthContext.Provider value={{user,profile,userRole,loading,setProfile,setUserRole,refreshProfile,login,signup,logout}}>{children}</AuthContext.Provider>;
+  const logout=useCallback(() => { sessionEpoch.current++; clearCachedProfiles(); setUser(null); setProfile(null); void supabase.auth.signOut(); },[]);
+  return <AuthContext.Provider value={{user,profile,userRole,loading,refreshProfile,login,signup,logout}}>{children}</AuthContext.Provider>;
 };
 export const useAuth=() => { const context=useContext(AuthContext); if(!context) throw new Error('useAuth must be used within AuthProvider'); return context; };

@@ -1306,22 +1306,6 @@ export async function fetchDoctorReviews(doctorId: string): Promise<any[]> {
 }
 
 
-// ─── Notifications ────────────────────────────────────────────────────────────
-
-export async function createNotification(data: {
-  recipient_id: string;
-  title: string;
-  body?: string;
-  type?: string;
-  link?: string;
-  metadata?: Record<string, any>;
-}): Promise<void> {
-  try {
-    await supabase.from('notifications').insert([{
-      ...data,
-      type: data.type || 'system',
-    }]);
-  } catch {
-    // Non-blocking — notification failure should never break the main flow
-  }
-}
+// Notifications are created only by server triggers/RPCs (client inserts
+// are RLS-denied); see migration 202701010003. There is intentionally no
+// client createNotification helper.

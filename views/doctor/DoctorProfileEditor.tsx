@@ -12,7 +12,7 @@ interface ProfileEditorProps {
 }
 
 export const DoctorProfileEditor: React.FC<ProfileEditorProps> = ({ onBack }) => {
-    const { profile, setProfile } = useAuth();
+    const { profile, refreshProfile } = useAuth();
     const { showToast } = useToast();
     const [loading, setLoading] = useState(false);
     const [uploading, setUploading] = useState(false);
@@ -63,7 +63,7 @@ export const DoctorProfileEditor: React.FC<ProfileEditorProps> = ({ onBack }) =>
             };
 
             DoctorStorage.set(updatedProfile);
-            setProfile(updatedProfile);
+            await refreshProfile();
             setSuccess(true);
             showToast('Profile updated', 'success');
 

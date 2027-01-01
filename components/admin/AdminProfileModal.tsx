@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { supabase } from '../../supabase';
 import { X, ShieldAlert, KeyRound, UserX, UserCheck, ShieldCheck, Phone, Calendar } from 'lucide-react';
 import { useSuperAdminData } from '../../hooks/useSuperAdminData';
 
@@ -14,8 +15,27 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({ user, onCl
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
+  // A doctor may only be (re)approved with a recorded BMDC verification;
+  // the server enforces this too (migration 202701010003).
+  const [doctorVerified, setDoctorVerified] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (user?.role !== 'DOCTOR') { setDoctorVerified(null); return; }
+    let active = true;
+    supabase.from('doctor_verifications').select('doctor_id,bmdc_number').eq('doctor_id', user.id)
+      .then(({ data, error }) => {
+        if (!active) return;
+        setDoctorVerified(!error && !!data?.some(v => v.bmdc_number === user.bmdc_number));
+      });
+    return () => { active = false; };
+  }, [user?.id, user?.role, user?.bmdc_number]);
+  const doctorApprovalBlocked = user?.role === 'DOCTOR'
+    && user?.registration_status !== 'approved' && doctorVerified !== true;
 
   const handleStatusToggle = async () => {
+    if (doctorApprovalBlocked) {
+      setStatusMsg('Error: Doctor approval requires a recorded BMDC verification. Use the Pending Doctor Approvals queue to record evidence first.');
+      return;
+    }
     const suspending = user.registration_status === 'approved';
     if (!window.confirm(`${suspending ? 'Suspend' : 'Reactivate'} ${user.full_name} (${user.role})? ` +
       (suspending ? 'They will immediately lose login and data access.' : 'Their access and public visibility will be restored.'))) return;
@@ -155,9 +175,15 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({ user, onCl
                             ? 'Instantly blocks user from accessing patient data, schedules, and login sessions.'
                             : 'Restores all system access and reinstates their public profile visibility.'}
                         </p>
+                        {doctorApprovalBlocked && (
+                          <p className="text-xs font-bold text-rose-600 mb-4">
+                            This doctor has no recorded BMDC verification, so status cannot be flipped to approved here.
+                            Record verification in the Pending Doctor Approvals queue first.
+                          </p>
+                        )}
                         <button
                            onClick={handleStatusToggle}
-                           disabled={isProcessing}
+                           disabled={isProcessing || doctorApprovalBlocked}
                            className={`h-11 px-6 rounded-full font-black text-xs uppercase tracking-widest transition-all ${
                              user.registration_status === 'approved'
                              ? 'bg-rose-500 hover:bg-rose-600 text-white shadow-lg shadow-rose-500/20'

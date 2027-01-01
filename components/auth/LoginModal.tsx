@@ -7,7 +7,6 @@ import { UserRole, Gender } from '../../types';
 import { useAuth } from '../../AuthContext';
 import { useEmailOTP } from '../../hooks/useEmailOTP';
 import { useGoogleAuth } from '../../hooks/useGoogleAuth';
-import { PatientStorage } from '../../storage';
 
 interface LoginModalProps {
   onClose: () => void;
@@ -18,7 +17,7 @@ interface LoginModalProps {
 
 export const LoginModal: React.FC<LoginModalProps> = ({ onClose, onLoginSuccess, onDoctorLoginClick, initialMode = 'login' }) => {
   const dialogRef=useDialogFocus(true,onClose);
-  const { login, signup, setProfile, setUserRole } = useAuth();
+  const { login, signup, refreshProfile } = useAuth();
   const { signInWithGoogle, findOrCreateGooglePatient, isConfigured: googleConfigured } = useGoogleAuth();
   const [mode, setMode] = useState<'login' | 'signup' | 'assistant-login'>(initialMode);
   const [step, setStep] = useState<'email' | 'password'>('email');
@@ -146,16 +145,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onClose, onLoginSuccess,
       const googleUser = await signInWithGoogle();
       const { profile } = await findOrCreateGooglePatient(googleUser);
 
-      const sessionData = {
-        ...profile,
-        name: profile.full_name,
-        imageUrl: profile.image_url,
-        image: profile.image_url,
-      };
-
-      PatientStorage.set(sessionData);
-      setProfile(sessionData);
-      setUserRole(UserRole.PATIENT);
+      // Role/profile come from the server (ensure_my_profile), never set locally.
+      await refreshProfile();
       onLoginSuccess(UserRole.PATIENT, profile.email);
     } catch (err: any) {
       setError(err.message || 'Google sign-in failed. Please try again.');

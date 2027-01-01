@@ -9,7 +9,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Doctor, Chamber, UserRole, Relationship, Appointment } from '../../types';
 import { Button } from '../../components/ui/Button';
 import { MapPin, Clock, Calendar, CalendarDays, ArrowLeft, ArrowRight, Star, GraduationCap, AlertCircle, CheckCircle, X, ChevronRight, Briefcase, Award, Users, Send, Loader2, ShieldCheck, Zap } from 'lucide-react';
-import { fetchAppointments, getCurrentSession, fetchQueueSnapshot, fetchQueueSession, bookAppointment, fetchSerialFeeQuote, fetchDoctorReviews, submitDoctorReview, createNotification } from '../../storage';
+import { fetchAppointments, getCurrentSession, fetchQueueSnapshot, fetchQueueSession, bookAppointment, fetchSerialFeeQuote, fetchDoctorReviews, submitDoctorReview } from '../../storage';
 import { ChamberCard } from '../../components/ui/ChamberCard';
 import { validateBooking } from '../../utils/bookingUtils';
 import { getLocalISODate, displayDate, getWeekdayNumber } from '../../utils/date';
