@@ -42,3 +42,12 @@ build_*.txt
 # Generated QA intermediates
 tmp/
 coverage/
+# Key material and tool state — never commit
+*.p12
+*.pfx
+*.pem
+*.key
+dococlock-release
+supabase/.temp/
+.netlify/
+*.tsbuildinfo
