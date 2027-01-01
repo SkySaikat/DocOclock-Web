@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { normalizeBdMobile, validateHospitalRegistration } from '../utils/registration';
 
@@ -143,5 +144,13 @@ describe('registration status messages', () => {
     expect(
       new Set(['pending', 'rejected', 'suspended'].map((s) => registrationStatusMessage(s))).size,
     ).toBe(3);
+  });
+});
+
+describe('hosting', () => {
+  it('serves the app for a full page load of the hospital registration link', () => {
+    expect(readFileSync('netlify.toml', 'utf8')).toMatch(
+      /from = "\/hospitals\/register"\s+to = "\/app\.html"/,
+    );
   });
 });

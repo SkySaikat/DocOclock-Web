@@ -230,7 +230,9 @@ await asRole('authenticated',patient);
 await assert.rejects(book('50000000-0000-0000-0000-000000000001','QA Demo Guard'),/Doctor unavailable/);
 await db.exec('reset role');
 console.log('PASS: sample listing exclusion, direct booking rejection, and no self-publishing privilege.');
-await testUpdatedModel(db,asRole,{patient,other,doctor,chamber,assistant,today,date,later});
+// Two days out, so "early cancellation" stays outside the 2-hour window even late at night.
+const dayAfter=(await db.query(`select ($1::date+1)::text as date`,[later])).rows[0].date;
+await testUpdatedModel(db,asRole,{patient,other,doctor,chamber,assistant,today,date:later,later:dayAfter});
 await testHospitalAccounts(db,asRole);
 await testProvisioningRegistration(db,asRole);
 await db.close();

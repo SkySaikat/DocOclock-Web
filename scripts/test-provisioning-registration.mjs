@@ -117,4 +117,12 @@ export async function testProvisioningRegistration(db, asRole) {
     db.query("select public.complete_registration($1,'PATIENT')", [JSON.stringify({ name: 'Fictional Patient', phone: '+8801300000092' })]),
     /already uses this mobile/);
   console.log('PASS: doctor assistant invite (no password), branch create/duplicate/isolation, doctor apply duplicate-BMDC + pending chamber + reject-with-reason, patient duplicate phone.');
+  // Hospital self-registration: +880 numbers accepted; applicant contact never becomes public.
+  await asRole('anon');
+  const request = (await db.query("select public.submit_hospital_registration('Slice D Applicant Hospital','12 QA Road, Dhaka',null,'Fictional Contact','slice-d-contact@example.test','+880 1712-345678') id")).rows[0].id;
+  await asRole('authenticated', admin);
+  const approved = (await db.query('select public.review_hospital_registration($1,true) id', [request])).rows[0].id;
+  await asRole('postgres');
+  assert.equal((await db.query('select contact_phone from public.hospital_registration_requests where id=$1', [request])).rows[0].contact_phone, '01712345678');
+  assert.equal((await db.query('select contact_info from public.hospitals where id=$1', [approved])).rows[0].contact_info, null);
 }

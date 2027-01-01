@@ -104,8 +104,8 @@ describe('browser bcrypt password writes removed', () => {
       expect(read(file), file).not.toMatch(/bcrypt/);
     }
   });
-  it('assistant create + admin reset call the staff-account Edge Function', () => {
-    expect(read('components/doctor/AssistantManager.tsx')).toMatch(/createAssistantAccount/);
+  it('assistants are invited and admin reset calls the staff-account Edge Function', () => {
+    expect(read('components/doctor/AssistantManager.tsx')).toMatch(/inviteDoctorAssistant/);
     expect(read('hooks/useSuperAdminData.ts')).toMatch(/resetUserPasswordViaServer/);
     expect(read('utils/staffAccounts.ts')).toMatch(/functions\.invoke\('staff-account'/);
     const fn = read('supabase/functions/staff-account/index.ts');

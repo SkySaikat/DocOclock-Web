@@ -23,7 +23,12 @@ export async function testUpdatedModel(db,asRole,{patient,other,doctor,chamber,a
  const walk=(await db.query("select public.register_walk_in($1,$2,'Arrived walk-in','01300000002',29,'Other',null) a",[chamber,randomUUID()])).rows[0].a;
  assert.ok(walk.queue_position>first.queue_position,'walk-in must join behind booked patients');
  const originalSerial=walk.serial_number;
+ const mark=(id,status)=>db.query('select public.transition_appointment($1,$2)',[id,status]);
+ await mark(first.id,'late');
+ await assert.rejects(mark(first.id,'consulting'),/not at the head of the queue/,'late patient cannot jump on-time patients');
+ await mark(first.id,'waiting');await mark(walk.id,'late');
  await db.query('select public.prioritize_appointment($1,$2,$3)',[walk.id,first.id,'Explicit urgent priority test']);
+ assert.equal(await scalar('select status from public.appointments where id=$1',[walk.id]),'waiting','priority clears late');
  assert.ok(await scalar('select queue_position<$2 from public.appointments where id=$1',[walk.id,first.queue_position]));
  assert.equal(await scalar('select serial_number from public.appointments where id=$1',[walk.id]),originalSerial);
  await asRole('authenticated',patient);

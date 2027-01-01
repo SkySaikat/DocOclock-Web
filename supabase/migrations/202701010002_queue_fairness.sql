@@ -43,7 +43,7 @@ begin
       and not coalesce(q.is_reserved,false) and q.serial_fee_status<>'pending'
       and (case when q.status='late' then 1 else 0 end,
            coalesce(q.queue_position,q.serial_number), q.serial_number)
-        < (case when new.status='late' then 1 else 0 end,
+        < (case when old.status='late' then 1 else 0 end,
            coalesce(new.queue_position,new.serial_number), new.serial_number)
    ) then raise exception 'This patient is not at the head of the queue. Give explicit priority with a recorded reason first, or consult the next patient'; end if;
    new.consultation_start_time=now();
@@ -94,7 +94,9 @@ begin
  insert into public.notifications(recipient_id,title,body,type,link,metadata)
  select distinct booking_owner_id,'Queue priority changed','The chamber prioritized a patient. Open Track Serial for your updated ahead-count and estimated time.','queue_priority','/live-serial',jsonb_build_object('appointment_id',a.id)
  from public.appointments where hospital_id=a.hospital_id and appointment_date=a.appointment_date and status in ('waiting','late') and coalesce(queue_position,serial_number)>=coalesce(b.queue_position,b.serial_number) and coalesce(queue_position,serial_number)<coalesce(a.queue_position,a.serial_number) and booking_owner_id is not null;
- update public.appointments set queue_position=pos where id=a.id;
+ -- Priority for a late patient also marks them arrived, or the head rule would still block them.
+ update public.appointments set queue_position=pos,status='waiting',
+   arrival_time=case when status='late' then now() else arrival_time end where id=a.id;
  insert into public.audit_logs(table_name,record_id,action,changed_by,new_data) values('appointments',a.id::text,'explicit_queue_priority',private.profile_id()::text,jsonb_build_object('before',b.id,'reason',left(trim(p_reason),500)));
 end $$;
 revoke all on function public.prioritize_appointment(uuid,uuid,text) from public,anon;
