@@ -1,5 +1,6 @@
 import { scheduleDay } from './utils/date';
 import { appointmentLifecycle, effectiveStatus, doctorDisplayName, clinicDate } from './utils/appointments';
+import { validPatientPhone, type FeeQuote } from './utils/booking';
 
 import { Patient, Doctor, Appointment, Prescription, MedicineAlert, UserRole, AppointmentStatus } from './types';
 import { downloadPrescriptionPDF as generatePDF, PrescriptionData } from './pdf/prescriptions';
@@ -433,6 +434,13 @@ export const bookAppointment = async (
   return mapAppointment(data);
 };
 
+/** Fresh server quote, used to revalidate the reviewed price at confirm time. */
+export async function fetchSerialFeeQuote(chamberId: string, visitType?: string): Promise<FeeQuote> {
+  const { data, error } = await supabase.rpc('serial_fee_quote', { p_chamber: chamberId, p_visit_type: visitType || null });
+  if (error || !data) throw new Error('Pricing could not be rechecked. Please retry before booking.');
+  return data as FeeQuote;
+}
+
 export const cancelAppointment = async (appointmentId: string, _cancelledBy: 'patient' | 'doctor') => {
   const { error } = await supabase.rpc('cancel_appointment', { p_id: appointmentId });
   if (error) throw new Error('This appointment could not be cancelled. Refresh and try again.');
@@ -453,24 +461,26 @@ export async function fetchBookingAvailability(chamberId: string, date: string):
 
 // --- Appointment Search & Filter ---
 
+/**
+ * Assign a walk-in to an open reserved slot. Persists through the
+ * assign_reserved_slot RPC (the row update is not client-writable): the
+ * patient joins the queue tail, the held capacity place is consumed, and the
+ * assignment is audited. Throws on any failure — never a silent no-op.
+ */
 export const assignPatientToReservedSlot = async (
   slotId: string,
-  patientId: string,
   patientName: string,
   patientPhone: string
-) => {
-  const appointments = await fetchAppointments(); // Generic fetch if needed, though usually filtered
-  const target = appointments.find(a => a.id === slotId);
-  if (target) {
-    await upsertAppointment({
-      ...target,
-      patientId,
-      patientName,
-      patientPhone,
-      isReserved: false,
-      isVisibleToPatient: true
-    });
-  }
+): Promise<Appointment> => {
+  const name = patientName.trim();
+  if (name.length < 2) throw new Error('Enter the patient name.');
+  if (!validPatientPhone(patientPhone)) throw new Error('Enter a valid Bangladesh mobile number.');
+  const { data, error } = await supabase.rpc('assign_reserved_slot', {
+    p_id: slotId, p_name: name, p_phone: patientPhone,
+  });
+  if (error) throw new Error(error.message || 'Reserved slot could not be assigned. Refresh the queue and retry.');
+  if (!data?.id) throw new Error('Reserved slot could not be assigned. Refresh the queue and retry.');
+  return mapAppointment(data);
 };
 
 
@@ -854,38 +864,6 @@ export async function upsertAppointment(app: Appointment): Promise<void> {
     if (to === 'completed') app.consultationEndTime = Date.now();
   }
 
-  const row = {
-    id: app.id,
-    patient_id: app.patientId,
-    patient_name: app.patientName,
-    patient_phone: app.patientPhone,
-    doctor_id: app.doctorId,
-    doctor_name: app.doctorName,
-    hospital_id: app.hospitalId,
-    hospital_name: app.hospitalName,
-    chamber_name: app.chamberName,
-    chamber_location: app.chamberLocation,
-    fee: app.fee,
-    appointment_date: app.date,
-    appointment_time: app.time,
-    status: app.status,
-    serial_number: current?.serial_number ?? app.serialNumber, // Preserve audit identity
-    is_reserved: app.isReserved,
-    is_visible_to_patient: app.isVisibleToPatient,
-    category: app.category,
-    has_prescription: app.hasPrescription,
-    prescription_id: app.prescriptionId,
-    cancelled_at: app.cancelledAt ? new Date(app.cancelledAt).toISOString() : (app.status === 'cancelled' ? new Date().toISOString() : null),
-    completed_at: app.completedAt ? new Date(app.completedAt).toISOString() : (app.status === 'completed' ? new Date().toISOString() : null),
-    arrival_time: app.arrivalTime ? new Date(app.arrivalTime).toISOString() : null,
-    consultation_start_time: app.consultationStartTime ? new Date(app.consultationStartTime).toISOString() : null,
-    consultation_end_time: app.consultationEndTime ? new Date(app.consultationEndTime).toISOString() : null,
-    cancelled_by: app.cancelledBy,
-    ...((app as any).chiefComplaint != null && { chief_complaint: (app as any).chiefComplaint }),
-    ...((app as any).visitType != null && { visit_type: (app as any).visitType }),
-  };
-
-  console.log('[DEBUG] upsertAppointment: Saving to Supabase...', app.id, `(${from} -> ${to})`);
   if (!current) throw new Error('Use the validated booking or walk-in form to create appointments.');
   const { error } = await supabase.rpc('transition_appointment',{p_id:app.id,p_status:app.status});
   if (error) {

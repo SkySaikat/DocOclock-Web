@@ -80,6 +80,9 @@ export async function testUpdatedModel(db,asRole,{patient,other,doctor,chamber,a
  await asRole('postgres');
  assert.equal(await scalar('select count(*)::int from private.gateway_receipts where appointment_id=$1',[paid.id]),1);
  assert.equal(await scalar("select count(*)::int from public.notifications where metadata->>'appointment_id'=$1 and type='payment_confirmed'",[paid.id]),1);
+ await asRole('authenticated',doctor);
+ await assert.rejects(db.query("select public.transition_appointment($1,'consulting')",[paid.id]),/not at the head of the queue/);
+ await db.query("select public.prioritize_appointment($1,$2,'Explicit priority test')",[paid.id,free[3].id]);
  for(const a of [...free.slice(0,3),paid])await finish(a);
  await asRole('postgres');
  assert.equal(await scalar("select count(*)::int from public.assistant_earnings where funding='promotion'"),2,'promo cap enforced');

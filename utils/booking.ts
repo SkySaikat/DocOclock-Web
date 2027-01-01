@@ -28,3 +28,16 @@ export function sessionBookingCapacity(chamber:PracticeChamber,date:string) {
  const minutes=(time:string)=>{const [h,m]=time.split(':').map(Number);return h*60+m;};
  return Math.max(0,Math.min(chamber.dailyBookingLimit,schedule.dailyLimit,duration>0?Math.floor((minutes(schedule.endTime)-minutes(schedule.startTime))/duration):Infinity));
 }
+
+/** Price shown to the patient before confirming an online booking. */
+export type FeeQuote={enabled:boolean;method:string;serialFee:number;dueNow:number;consultationFee:number;total:number;freeRemaining:number|null;creditBalance:number|null;freeExpiresAt?:string};
+/**
+ * True when a freshly fetched quote would charge the patient differently from
+ * the quote they reviewed (e.g. free allowance exhausted -> ৳20 due, or a fee
+ * amount changed). Allowance counters alone (freeRemaining/creditBalance)
+ * moving without changing what this booking costs do not block confirmation.
+ */
+export function feeQuoteChanged(shown: FeeQuote, fresh: FeeQuote): boolean {
+ return shown.enabled!==fresh.enabled || shown.method!==fresh.method || shown.serialFee!==fresh.serialFee
+  || shown.dueNow!==fresh.dueNow || shown.consultationFee!==fresh.consultationFee || shown.total!==fresh.total;
+}

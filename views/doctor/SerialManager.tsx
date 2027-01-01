@@ -1,13 +1,14 @@
 import {SessionActions} from '../../components/doctor/queue/SessionActions';
 import {displayDate} from '../../utils/date';
-import {queueOrder,appointmentsForSession} from '../../utils/appointments';
+import {queueOrder,nextPatientOrder,headOfQueue,appointmentsForSession} from '../../utils/appointments';
+import {validPatientPhone} from '../../utils/booking';
 import {supabase} from '../../supabase';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Appointment, AppointmentStatus } from '../../types';
 import { Clock, Activity, X, CheckCircle, FileText } from 'lucide-react';
 import {
    DoctorStorage,
-   fetchAppointments, upsertAppointment,
+   fetchAppointments,
    fetchQueueSession, upsertQueueSession,
    QueueSessionStatus, DoctorSessionMeta, DEFAULT_SESSION_META,
    assignPatientToReservedSlot
@@ -302,19 +303,20 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
    // Queue order (consulting, waiting, late, then finished) is `orderedAppointments`; `sortedAppointments` is that list after the
    // status filter (the filter chips now live in the Queue List panel, the Up Next strip always shows the unfiltered upcoming rows).
    const orderedAppointments = useMemo(() => {
-      const list = [...filteredAppointments];
-
-      // Calculate max serial for the day
-      const maxPublic = activeChamber?.dailyBookingLimit || 30;
-
-      const consulting = list.filter(a => a.status === 'consulting');
-      const waitingAll = list.filter(a => ['waiting','late'].includes(a.status) && !a.isReserved).sort(queueOrder);
-      const late = list.filter(a => a.status === 'late').sort(queueOrder);
-      const finished = list.filter(a => ['completed','cancelled','expired','no_show'].includes(a.status))
+      const consulting = filteredAppointments.filter(a => a.status === 'consulting');
+      // Service order: on-time waiting first, late patients after (nextPatientOrder).
+      const waitingAll = filteredAppointments.filter(a => ['waiting','late'].includes(a.status)).sort(nextPatientOrder);
+      // Open reserved slots are capacity holds, not patients: shown for
+      // assign/release only, never called next. (No virtual slots are created;
+      // held capacity without a placeholder is used via walk-in registration.)
+      const reservedSlots = allAppointments
+         .filter(a => a.doctorId === currentDoctorId && a.hospitalId === activeHospitalId && a.date === today && isOpenReservedSlot(a) && ['waiting','late'].includes(a.status))
+         .sort(queueOrder);
+      const finished = filteredAppointments.filter(a => ['completed','cancelled','expired','no_show'].includes(a.status))
          .sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
 
-      return [...consulting, ...waitingAll, ...finished];
-   }, [filteredAppointments, reservedSlotsCount, activeChamber, currentDoctorId, doctor?.name, today, activeHospitalId]);
+      return [...consulting, ...waitingAll, ...reservedSlots, ...finished];
+   }, [filteredAppointments, allAppointments, currentDoctorId, today, activeHospitalId]);
 
    const sortedAppointments = useMemo(() => {
       const strictFilter = filterStatus as string;
@@ -353,57 +355,24 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
 
    const updateAppStatus = async (appId: string, newStatus: AppointmentStatus) => {
       try {
-         // Handle virtual reserved slots
-         if (appId.startsWith('virtual-reserved-')) {
-            const serial = parseInt(appId.replace('virtual-reserved-', ''));
-
-            // Guard: Check if this serial is already materialized in database
-            const alreadyExists = allAppointments.some(a => a.serialNumber === serial && a.isReserved);
-            if (alreadyExists) {
-               console.warn(`[GUARD] Serial ${serial} already exists in DB. Skipping virtual materialization.`);
-               setRefreshCount(prev => prev + 1);
-               return;
-            }
-
-            if (newStatus === 'late') {
-               // Materialize as a placeholder late patient
-               const placeholder: Appointment = {
-                  id: crypto.randomUUID(),
-                  patientId: 'RESERVED', // Keep as 'RESERVED' so it stays assignable
-                  patientName: 'Reserved Slot (Late)',
-                  patientPhone: 'N/A',
-                  doctorId: currentDoctorId!,
-                  doctorName: doctor?.name || '',
-                  hospitalId: activeHospitalId!,
-                  hospitalName: activeChamber?.hospitalName || '',
-                  chamberName: activeChamber?.hospitalName || '',
-                  chamberLocation: activeChamber?.address || '',
-                  date: today,
-                  time: 'Late',
-                  status: 'late',
-                  serialNumber: serial,
-                  isReserved: true,
-                  fee: activeChamber?.feeNormal || 0,
-                  isVisibleToPatient: true,
-                  category: 'normal',
-                  hasPrescription: false,
-                  cancelledAt: null,
-                  completedAt: null,
-                  arrivalTime: Date.now(),
-                  consultationStartTime: null,
-                  consultationEndTime: null
-               };
-               await upsertAppointment(placeholder);
-               setRefreshCount(prev => prev + 1);
-               return;
-            }
-         }
-
          const app = allAppointments.find(a => a.id === appId);
          if (!app) return;
 
          if (newStatus === 'consulting' && !isArrived) {
             showToast("Please mark yourself as Arrived to start today’s session.", 'warning');
+            return;
+         }
+
+         // Fair queue: only the head patient may be started directly. Starting
+         // anyone else must go through "Give explicit priority" (reason +
+         // audit + notify affected patients) first. The server enforces the
+         // same rule in transition_appointment / the appointment guard.
+         if (newStatus === 'consulting' && !isOpenReservedSlot(app) && headOfQueue(filteredAppointments)?.id !== app.id) {
+            showToast(`${app.patientName} is not at the head of the queue. Use "Give explicit priority" with a reason first, or consult the next patient.`, 'warning');
+            return;
+         }
+         if (newStatus === 'consulting' && isOpenReservedSlot(app)) {
+            showToast('Assign a patient to this reserved slot before starting a consultation.', 'warning');
             return;
          }
 
@@ -445,22 +414,11 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
             await updateAppStatus(currentApp.id, 'completed');
          }
 
-         // Prioritize Waitlist over Late list
-         const nextWaiting = filteredAppointments
-            .filter(a => ['waiting','late'].includes(a.status) && !a.isReserved)
-            .sort(queueOrder)[0];
-
-         if (nextWaiting) {
-            await updateAppStatus(nextWaiting.id, 'consulting');
-         } else {
-            // If no normal waiting, check late list
-            const nextLate = filteredAppointments
-               .filter(a => a.status === 'late' && !a.isReserved)
-               .sort(queueOrder)[0];
-
-            if (nextLate) {
-               await updateAppStatus(nextLate.id, 'consulting');
-            }
+         // Next patient: on-time waiting first, late patients only after
+         // every on-time waiting patient (see nextPatientOrder).
+         const next = headOfQueue(filteredAppointments);
+         if (next) {
+            await updateAppStatus(next.id, 'consulting');
          }
       } catch (error) {
          console.error('Error handling next patient:', error);
@@ -476,15 +434,13 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
    const statusSheet = statusSheetApp ? buildStatusOptions(statusSheetApp) : null;
    const assignSerial = selectedApp?.serialNumber ?? orderedAppointments.find(a => a.id === assignData.appId)?.serialNumber;
 
-   // Reserved-slot "Release to Public" (same body the row button had for virtual and materialized slots).
-   const releaseReservedSlot = (app: Appointment) => {
-      // Always decrement count when releasing a slot (whether virtual or materialized)
-      handleSaveReservedCount(Math.max(0, reservedSlotsCount - 1));
-
-      if (!app.id.startsWith('virtual-reserved-')) {
-         // If materialized, also cancel the record
-         updateAppStatus(app.id, 'cancelled');
-      }
+   // Reserved-slot "Release to Public": cancel the placeholder, then give
+   // the held capacity place back to online booking.
+   const releaseReservedSlot = async (app: Appointment) => {
+      const {error} = await supabase.rpc('cancel_appointment', {p_id: app.id});
+      if (error) { showToast('Reserved slot could not be released. Refresh and retry.', 'error'); return; }
+      await handleSaveReservedCount(Math.max(0, reservedSlotsCount - 1));
+      setRefreshCount(prev => prev + 1);
    };
 
    const openAssignFor = (appId: string) => {
@@ -504,7 +460,10 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
          case 'cancelled': updateAppStatus(app.id, 'cancelled'); break;
          case 'no_show': updateAppStatus(app.id,'no_show'); break;
          case 'completed': setShowCompleteConfirm(true); break;
-         case 'arrived': void supabase.from('appointments').update({arrival_time:new Date().toISOString()}).eq('id',app.id).then(({error})=>{if(error)showToast('Arrival could not be saved. Retry.','error');else setRefreshCount(n=>n+1);}); break;
+         case 'arrived':
+            if (app.status === 'late') updateAppStatus(app.id, 'waiting');
+            else void supabase.from('appointments').update({arrival_time:new Date().toISOString()}).eq('id',app.id).then(({error})=>{if(error)showToast('Arrival could not be saved. Retry.','error');else setRefreshCount(n=>n+1);});
+            break;
          case 'assign': openAssignFor(app.id); break;
          case 'release': releaseReservedSlot(app); break;
          default: break;
@@ -749,7 +708,8 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
                                  </DashboardButton>
                               )}
 
-                              {(selectedApp.status === 'waiting' || selectedApp.status === 'late') && (
+                              {(selectedApp.status === 'waiting' || selectedApp.status === 'late') && !isOpenReservedSlot(selectedApp) && (
+                                 <>
                                  <DashboardButton
                                     variant="primary"
                                     icon={<Activity size={18} />}
@@ -761,6 +721,10 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
                                  >
                                     Start Consultation
                                  </DashboardButton>
+                                 {headOfQueue(filteredAppointments)?.id !== selectedApp.id && (
+                                    <p className="text-sm text-content-secondary">Not at the head of the queue — starting now requires "Give explicit priority" with a recorded reason first.</p>
+                                 )}
+                                 </>
                               )}
 
                               {selectedApp.status === 'waiting' && (
@@ -885,57 +849,22 @@ export const SerialManager: React.FC<SerialManagerProps> = ({ onNavigate, onStar
                         <DashboardButton
                            variant="primary"
                            icon={false}
-                           disabled={!assignData.name || !assignData.phone}
+                           disabled={!assignData.name.trim() || !validPatientPhone(assignData.phone)}
                            className="min-w-0 flex-1"
                            onClick={async () => {
-                              if (assignData.appId && assignData.name && assignData.phone) {
-                                 let slot = allAppointments.find(a => a.id === assignData.appId);
-
-                                 // Handle virtual slot
-                                 if (!slot && assignData.appId.startsWith('virtual-reserved-')) {
-                                    const serial = parseInt(assignData.appId.replace('virtual-reserved-', ''));
-                                    slot = {
-                                       id: crypto.randomUUID(),
-                                       serialNumber: serial,
-                                       status: 'waiting',
-                                       isReserved: true,
-                                       patientName: 'Reserved Slot',
-                                       patientPhone: 'N/A',
-                                       patientId: 'RESERVED',
-                                       doctorId: currentDoctorId!,
-                                       doctorName: doctor?.name || '',
-                                       hospitalId: activeHospitalId!,
-                                       hospitalName: activeChamber?.hospitalName || '',
-                                       chamberName: activeChamber?.hospitalName || '',
-                                       chamberLocation: activeChamber?.address || '',
-                                       date: today,
-                                       time: 'Reserved',
-                                       fee: activeChamber?.feeNormal || 0,
-                                       isVisibleToPatient: true,
-                                       category: 'normal',
-                                       hasPrescription: false,
-                                       cancelledAt: null,
-                                       completedAt: null,
-                                       arrivalTime: Date.now(),
-                                       consultationStartTime: null,
-                                       consultationEndTime: null
-                                    } as Appointment;
-                                 }
-
-                                 if (slot) {
-                                    await upsertAppointment({
-                                       ...slot,
-                                       patientId: `p-manual-${Date.now()}`,
-                                       patientName: assignData.name,
-                                       patientPhone: assignData.phone,
-                                       isReserved: false,
-                                       isVisibleToPatient: true
-                                    });
-                                 }
+                              if (!assignData.appId || !assignData.name.trim() || !validPatientPhone(assignData.phone)) {
+                                 showToast('Enter the patient name and a valid Bangladesh mobile number.', 'warning');
+                                 return;
+                              }
+                              try {
+                                 const assigned = await assignPatientToReservedSlot(assignData.appId, assignData.name, assignData.phone);
+                                 showToast(`${assigned.patientName} assigned to serial #${assigned.serialNumber} and added to today's queue.`, 'success');
                                  setRefreshCount(prev => prev + 1);
                                  setShowAssignModal(false);
                                  setSelectedAppId(null);
                                  setAssignData({ name: '', phone: '', appId: '' });
+                              } catch (error) {
+                                 showToast(error instanceof Error ? error.message : 'Reserved slot could not be assigned. Refresh and retry.', 'error');
                               }
                            }}
                         >

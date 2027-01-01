@@ -67,6 +67,11 @@ const availability=(await db.query('select public.booking_availability($1,$2) as
 assert.deepEqual(availability.takenSerials.sort(),[1,2]);
 assert.equal(availability.count,2);
 await asRole('authenticated',doctor);
+// Queue fairness: a non-head patient cannot be started directly (RPC or table update);
+// the audited explicit-priority path (reason + audit + notify) must be used first.
+await assert.rejects(db.query("select public.transition_appointment($1,'consulting')",[rebook.id]),/not at the head of the queue/);
+await assert.rejects(db.query("update public.appointments set status='consulting' where id=$1",[rebook.id]),/not at the head of the queue/);
+await db.query("select public.prioritize_appointment($1,$2,'Explicit priority test')",[rebook.id,second.id]);
 await db.query("update public.appointments set status='consulting' where id=$1",[rebook.id]);
 await assert.rejects(db.query("update public.appointments set status='consulting' where id=$1",[second.id]),/unique constraint/);
 await db.query('select public.complete_without_prescription($1,true)',[rebook.id]);
@@ -164,6 +169,25 @@ await db.query("select public.transition_appointment($1,'consulting')",[walkin.i
 await db.query('select public.save_prescription($1)',[{id:'QA-WALKIN-RX',appointmentId:walkin.id,completeAppointment:true,diagnosis:'QA fixture only',medicines:[{name:'QA fixture',dosage:'1+0+0',durationDays:1,beforeAfterMeal:'after',startDate:today}]}]);
 assert.equal((await db.query('select status from public.appointments where id=$1',[walkin.id])).rows[0].status,'completed','prescription and completion must commit together');
 assert.equal((await db.query('select status from public.appointments where id=$1',[walkin.id])).rows[0].status,'completed');
+// Walk-in duplicate check and reserved-slot assignment persist server-side.
+const dupWalk=await db.query("select public.register_walk_in($1,gen_random_uuid(),'QA Duplicate','01300000009',30,'Other',null) as a",[chamber]);
+await assert.rejects(db.query("select public.register_walk_in($1,gen_random_uuid(),'QA Duplicate','+8801300000009',30,'Other',null)",[chamber]),/already has an active booking/);
+const familyWalk=await db.query("select public.register_walk_in($1,gen_random_uuid(),'QA Family Member','01300000009',28,'Female',null) as a",[chamber]);
+assert.ok(familyWalk.rows[0].a.id,'same phone, different patient name is allowed');
+await db.exec('reset role');
+const reservedSlot=(await db.query(`insert into public.appointments(patient_id,patient_name,patient_phone,doctor_id,doctor_name,hospital_id,hospital_name,chamber_name,chamber_location,fee,appointment_date,appointment_time,status,serial_number,is_reserved,is_visible_to_patient) values('RESERVED','Reserved Slot','N/A',$1,'QA Doctor',$2,'QA Chamber','QA Chamber','Test',500,$3,'Reserved','waiting',900,true,true) returning id`,[doctor,chamber,today])).rows[0];
+await asRole('authenticated',doctor);
+const assigned=(await db.query("select public.assign_reserved_slot($1,'QA Assigned','01300000010') as a",[reservedSlot.id])).rows[0].a;
+assert.equal(assigned.patient_name,'QA Assigned');assert.equal(assigned.is_reserved,false);assert.equal(assigned.status,'waiting');
+assert.ok(assigned.queue_position>familyWalk.rows[0].a.queue_position,'assigned patient joins the queue tail');
+await assert.rejects(db.query("select public.assign_reserved_slot($1,'QA Again','01300000011')",[reservedSlot.id]),/no longer open/);
+// Walk-in capacity respects the schedule cap, not only the chamber daily limit.
+await db.exec('reset role');
+await db.query('update public.schedules set max_patients=1 where chamber_id=$1',[chamber]);
+await asRole('authenticated',doctor);
+await assert.rejects(db.query("select public.register_walk_in($1,gen_random_uuid(),'QA Over Capacity','01300000012',30,'Other',null)",[chamber]),/daily capacity/);
+await db.exec('reset role');
+await db.query('update public.schedules set max_patients=30 where chamber_id=$1',[chamber]);
 await asRole('authenticated',other);
 const movedWithSlot=(await db.query('select public.reschedule_appointment($1,$2,$3,2) as a',[moved.id,date,'40000000-0000-0000-0000-000000000004'])).rows[0].a;
 assert.equal(movedWithSlot.booking_slot_number,2);
