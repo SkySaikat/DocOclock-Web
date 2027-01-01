@@ -10,6 +10,8 @@ import { ApprovalQueue } from '../../components/admin/ApprovalQueue';
 import { GlobalDataView } from '../../components/admin/GlobalDataView';
 import { MedicineManager } from '../../components/admin/MedicineManager';
 import { HospitalManager } from '../../components/admin/HospitalManager';
+import { HospitalRegistrationQueue } from '../../components/admin/HospitalRegistrationQueue';
+import { PricingSettings } from '../../components/admin/PricingSettings';
 import { HomepageManager } from '../../components/admin/HomepageManager';
 import { BrandingSettings } from './BrandingSettings';
 
@@ -63,7 +65,7 @@ export const SuperAdminDashboard: React.FC<{ onNavigate: (path: string) => void;
         )}
 
         {activeTab === 'APPROVALS' && (
-          <ApprovalQueue pendingDoctors={pendingDoctors} onApprove={approveDoctor} onReject={rejectDoctor} />
+          <div className="space-y-8"><ApprovalQueue pendingDoctors={pendingDoctors} onApprove={approveDoctor} onReject={rejectDoctor} /><HospitalRegistrationQueue /></div>
         )}
 
         {activeTab === 'DATABASE' && (
@@ -91,7 +93,7 @@ export const SuperAdminDashboard: React.FC<{ onNavigate: (path: string) => void;
           <BrandingSettings />
         )}
 
-        {activeTab === 'SETTINGS' && (
+        {activeTab === 'SETTINGS' && (<><PricingSettings />
           <div className="bg-white rounded-ds-lg p-8 shadow-ds-soft animate-in fade-in slide-in-from-bottom-4 duration-500">
             <div className="flex items-center gap-4 mb-8">
               <div className="w-12 h-12 bg-ink-100 rounded-2xl flex items-center justify-center text-ink-600">
@@ -133,7 +135,7 @@ export const SuperAdminDashboard: React.FC<{ onNavigate: (path: string) => void;
                 </button>
               </div>
             </div>
-          </div>
+          </div></>
         )}
       </div>
     </AdminLayout>

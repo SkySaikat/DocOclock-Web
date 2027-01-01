@@ -39,6 +39,13 @@ export const DoctorCard: React.FC<DoctorCardProps> = ({
     onClick,
     className,
 }) => {
+    // Missing, zero or blank stats are "not supplied" — never rendered as a
+    // real-looking "0+" figure.
+    const supplied = (value?: string | number) =>
+        value !== undefined && value !== null && String(value).trim() !== '' && Number(value) !== 0;
+    const experienceLabel = supplied(doctor.experience) ? `${doctor.experience}+` : 'Not supplied';
+    const patientsLabel = supplied(doctor.totalPatients) ? `${doctor.totalPatients}+` : 'Not supplied';
+
     if (reveal) {
         return (
             <DoctorRevealCard
@@ -137,13 +144,13 @@ export const DoctorCard: React.FC<DoctorCardProps> = ({
                 {/* Stat panels — Figma "Experience / Patients" pattern */}
                 <div className="grid grid-cols-2 gap-2">
                     <div className="rounded-2xl bg-ink-50 flex flex-col items-center justify-center gap-1 py-3">
-                        <span className="text-xl font-medium text-ink-900 leading-none">{doctor.experience ?? '0'}+</span>
+                        <span className={`${supplied(doctor.experience) ? 'text-xl' : 'text-sm'} font-medium text-ink-900 leading-none`}>{experienceLabel}</span>
                         <span className="flex items-center gap-1 text-[10px] font-medium text-ink-600">
                             <Clock size={10} /> Experience
                         </span>
                     </div>
                     <div className="rounded-2xl bg-ink-50 flex flex-col items-center justify-center gap-1 py-3">
-                        <span className="text-xl font-medium text-ink-900 leading-none">{doctor.totalPatients ?? '0'}+</span>
+                        <span className={`${supplied(doctor.totalPatients) ? 'text-xl' : 'text-sm'} font-medium text-ink-900 leading-none`}>{patientsLabel}</span>
                         <span className="flex items-center gap-1 text-[10px] font-medium text-ink-600">
                             <Users size={10} /> Patients
                         </span>

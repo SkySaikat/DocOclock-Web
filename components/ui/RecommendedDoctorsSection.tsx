@@ -67,10 +67,13 @@ export const RecommendedDoctorsSection: React.FC<RecommendedDoctorsSectionProps>
                                         name: doc.name,
                                         specialty: doc.specialty,
                                         bmdcNumber: doc.bmdcNumber,
-                                        experience: doc.experienceYears || 12,
-                                        rating: doc.rating || 0,
+                                        // No invented defaults: missing/zero values stay
+                                        // undefined so the card shows "Not supplied".
+                                        // (Profile rows may carry snake_case columns.)
+                                        experience: doc.experienceYears || doc.experience_years || undefined,
+                                        rating: doc.rating || undefined,
                                         reviews:doc.reviewCount,
-                                        totalPatients: doc.totalPatients || 0,
+                                        totalPatients: doc.totalPatients || doc.total_patients || undefined,
                                         image: doc.imageUrl,
                                         hospitalName: (doc.chambers || [])[0]?.hospitalName
                                     }}

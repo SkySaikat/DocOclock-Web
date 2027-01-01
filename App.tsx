@@ -44,6 +44,7 @@ const AboutUsPage = lazy(() => import('./views/marketing/AboutUsPage').then(m =>
 const ContactUsPage = lazy(() => import('./views/marketing/ContactUsPage').then(m => ({ default: m.ContactUsPage })));
 const BlogsPage = lazy(() => import('./views/marketing/BlogsPage').then(m => ({ default: m.BlogsPage })));
 const HospitalsPage = lazy(() => import('./views/marketing/HospitalsPage').then(m => ({ default: m.HospitalsPage })));
+const HospitalRegistration = lazy(() => import('./views/marketing/HospitalRegistration').then(m => ({ default: m.HospitalRegistration })));
 const LabDiagnosticsPage = lazy(() => import('./views/marketing/LabDiagnosticsPage').then(m => ({ default: m.LabDiagnosticsPage })));
 
 // Admin Views
@@ -232,7 +233,7 @@ const App: React.FC = () => {
     }
   }, [profile, authRole, authLoading]);
 
-  const publicPage=[...POLICY_PATHS,'/pilot-feedback','/','/index.html','/patient/home','/patient/doctors','/about-us','/for-doctors','/contact-us','/hospitals','/doctor/login','/login','/forgot-password'].includes(currentPath) || matchesDoctorProfile(currentPath);
+  const publicPage=[...POLICY_PATHS,'/pilot-feedback','/','/index.html','/patient/home','/patient/doctors','/about-us','/for-doctors','/contact-us','/hospitals','/hospitals/register','/doctor/login','/login','/forgot-password'].includes(currentPath) || matchesDoctorProfile(currentPath);
   const renderView = () => {
     if ((authLoading && (!publicPage || ['/doctor/login','/admin-login','/login','/patient/home'].includes(currentPath))) || redirect) return <PageLoader />;
     if (currentPath === '/reset-password') return <AccountRecovery reset />;
@@ -340,6 +341,7 @@ const App: React.FC = () => {
         return <Home onNavigate={navigate} onSelectDoctor={handleSelectDoctor} userRole={userRole} focusSearchTrigger={focusSearchTrigger} onLoginClick={() => openLoginModal(UserRole.PATIENT)} onRegisterClick={openRegisterModal} />;
       case currentPath === '/for-doctors': return <DoctorLanding onNavigate={navigate} />;
       case currentPath === '/hospitals': return <HospitalsPage />;
+      case currentPath === '/hospitals/register': return <HospitalRegistration onNavigate={navigate} />;
       case currentPath === '/lab-diagnostics': return <LabDiagnosticsPage />;
       case currentPath === '/blogs': return <BlogsPage />;
       case currentPath === '/about-us': return <AboutUsPage />;

@@ -12,9 +12,13 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({ user, onCl
   const { updateUserStatus, resetUserPassword } = useSuperAdminData();
   const [isProcessing, setIsProcessing] = useState(false);
   const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
 
   const handleStatusToggle = async () => {
+    const suspending = user.registration_status === 'approved';
+    if (!window.confirm(`${suspending ? 'Suspend' : 'Reactivate'} ${user.full_name} (${user.role})? ` +
+      (suspending ? 'They will immediately lose login and data access.' : 'Their access and public visibility will be restored.'))) return;
     setIsProcessing(true);
     setStatusMsg('');
     const newStatus = user.registration_status === 'approved' ? 'rejected' : 'approved';
@@ -31,18 +35,23 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({ user, onCl
   };
 
   const handlePasswordReset = async () => {
-    if (newPassword.length < 6) {
-      setStatusMsg('Error: Password must be at least 6 characters.');
+    if (newPassword.length < 12) {
+      setStatusMsg('Error: Password must be at least 12 characters.');
       return;
     }
+    if (newPassword !== confirmPassword) {
+      setStatusMsg('Error: Passwords do not match.');
+      return;
+    }
+    if (!window.confirm(`Force a password reset for ${user.full_name} (${user.role})? Their current password will stop working.`)) return;
 
     setIsProcessing(true);
     setStatusMsg('');
     const res = await resetUserPassword(user.id, newPassword);
     
     if (res.success) {
-      setNewPassword('');
-      setStatusMsg('Password override successful.');
+      setNewPassword(''); setConfirmPassword('');
+      setStatusMsg('Password reset successful. Share it privately and ask the user to change it.');
     } else {
       setStatusMsg(`Error: ${res.error}`);
     }
@@ -178,12 +187,20 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({ user, onCl
                               type="password"
                               value={newPassword}
                               onChange={(e) => setNewPassword(e.target.value)}
-                              placeholder="New Password (min 6)"
+                              placeholder="New password (min 12)" autoComplete="new-password"
+                              className="flex-1 bg-white border border-ink-200 rounded-ds-sm px-4 py-2 font-bold text-sm outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10 transition-all"
+                           />
+                           <input
+                              type="password"
+                              value={confirmPassword}
+                              onChange={(e) => setConfirmPassword(e.target.value)}
+                              placeholder="Confirm new password"
+                              autoComplete="new-password"
                               className="flex-1 bg-white border border-ink-200 rounded-ds-sm px-4 py-2 font-bold text-sm outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10 transition-all"
                            />
                            <button
                               onClick={handlePasswordReset}
-                              disabled={isProcessing || newPassword.length < 6}
+                              disabled={isProcessing || newPassword.length < 12 || newPassword !== confirmPassword}
                               className="bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white px-6 rounded-full font-black text-xs uppercase tracking-widest shadow-lg shadow-amber-500/20 transition-all"
                            >
                              Reset

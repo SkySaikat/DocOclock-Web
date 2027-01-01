@@ -15,9 +15,10 @@ dist-ssr
 # Vite dependency cache — should never be committed
 .vite
 
-# Environment secrets — should never be committed
+# Environment secrets — should never be committed (only .env.example is tracked)
 .env
-.env.local
+.env.*
+!.env.example
 
 # Android build/signing outputs
 android/app/release/

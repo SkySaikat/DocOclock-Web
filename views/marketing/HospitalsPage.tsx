@@ -35,9 +35,9 @@ export const HospitalsPage: React.FC = () => {
         </div>
 
         <section className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-primary-100 bg-primary-50 p-5">
-          <div><h2 className="font-semibold">Bring your hospital to DocOclock</h2><p className="mt-1 text-sm text-ink-600">Contact our team to register your facility and nominate a hospital administrator. Your administrator can then manage doctors, assistants and branch managers.</p></div>
+          <div><h2 className="font-semibold">Bring your hospital to DocOclock</h2><p className="mt-1 text-sm text-ink-600">Register your facility online and nominate a hospital administrator. We verify and approve every hospital before activation. Your administrator can then manage doctors, assistants and branch managers.</p></div>
           <a className="font-semibold text-primary-700 underline" href="/hospital-admin/login">Hospital admin sign-in</a>
-          <a href="/contact-us" className="shrink-0 rounded-full bg-primary-600 px-5 py-3 font-semibold text-white">Request hospital onboarding</a>
+          <a href="/hospitals/register" className="shrink-0 rounded-full bg-primary-600 px-5 py-3 font-semibold text-white">Register your hospital</a>
         </section>
         {isLoading ? (
           <div className="py-24 text-center text-ink-400 font-medium">Loading hospitals...</div>

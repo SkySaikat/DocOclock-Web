@@ -70,8 +70,8 @@ export const AssistantManager = () => {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (window.confirm("Are you sure you want to remove this assistant?")) {
+  const handleDelete = async (id: string, name?: string) => {
+    if (window.confirm(`Remove assistant ${name || ''}? They will immediately lose queue and appointment access.`)) {
       await supabase.from('profiles').delete().eq('id', id);
       fetchAssistants();
     }
@@ -108,21 +108,21 @@ export const AssistantManager = () => {
                 <span className="text-ds-paragraph text-content-secondary">Name</span>
                 <span className="relative block">
                   <User size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-content-tertiary" />
-                  <input required value={formData.full_name} onChange={e => setFormData({...formData, full_name: e.target.value})} className={FIELD} placeholder="e.g. John Doe" />
+                  <input required autoComplete="off" name="assistant-full-name" value={formData.full_name} onChange={e => setFormData({...formData, full_name: e.target.value})} className={FIELD} placeholder="e.g. John Doe" />
                 </span>
               </label>
               <label className="flex flex-col gap-3">
                 <span className="text-ds-paragraph text-content-secondary">Phone Number (Login ID)</span>
                 <span className="relative block">
                   <Phone size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-content-tertiary" />
-                  <input required value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value})} className={FIELD} placeholder="+880..." />
+                  <input required autoComplete="off" name="assistant-phone" inputMode="tel" pattern="01[3-9][0-9]{8}" title="Bangladesh mobile: 01XXXXXXXXX" value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value})} className={FIELD} placeholder="01XXXXXXXXX" />
                 </span>
               </label>
               <label className="flex flex-col gap-3 md:col-span-2">
                 <span className="text-ds-paragraph text-content-secondary">Password</span>
                 <span className="relative block">
                   <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-content-tertiary" />
-                  <input required type="password" value={formData.password} onChange={e => setFormData({...formData, password: e.target.value})} className={FIELD} placeholder="••••••••" />
+                  <input required type="password" autoComplete="new-password" name="assistant-new-password" minLength={12} value={formData.password} onChange={e => setFormData({...formData, password: e.target.value})} className={FIELD} placeholder="••••••••" />
                 </span>
               </label>
             </div>
@@ -181,7 +181,7 @@ export const AssistantManager = () => {
                   <button onClick={() => togglePermission(assistant.id, perms, 'manage_appointments')} aria-pressed={!!perms.manage_appointments} className={TOGGLE(!!perms.manage_appointments)}>
                     {perms.manage_appointments ? <Check size={12} /> : <X size={12} />} Appointments Access
                   </button>
-                  <button onClick={() => handleDelete(assistant.id)} className="ml-auto inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-ds-small text-[#ed7272] hover:bg-white">
+                  <button onClick={() => handleDelete(assistant.id, assistant.full_name)} className="ml-auto inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-ds-small text-[#ed7272] hover:bg-white">
                     <Trash2 size={12} /> Remove
                   </button>
                 </div>

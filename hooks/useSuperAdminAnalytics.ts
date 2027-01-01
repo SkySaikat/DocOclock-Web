@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { supabase } from '../supabase';
 
 export interface GrowthPoint { date: string; patients: number; doctors: number; }
@@ -19,16 +19,9 @@ export interface SuperAdminAnalyticsData {
   estimatedRevenueTotal: number;
 }
 
-const EMPTY: SuperAdminAnalyticsData = {
-  growth: [],
-  revenueTrend: [],
-  approvalFunnel: { pending: 0, approved: 0, rejected: 0 },
-  statusBreakdown: [],
-  specialtyBreakdown: [],
-  hospitalLeaderboard: [],
-  repeatBookingRate: 0,
-  estimatedRevenueTotal: 0,
-};
+// NOTE: there is deliberately no EMPTY/zero placeholder. `data` stays null
+// until the first fetch resolves so consumers render a loading state instead
+// of fabricated ৳0 / 0% figures that look like real (empty) results.
 
 function isoDateNDaysAgo(n: number): string {
   const d = new Date();
@@ -39,11 +32,18 @@ function isoDateNDaysAgo(n: number): string {
 export type AnalyticsRange = 7 | 30 | 90;
 
 export const useSuperAdminAnalytics = (rangeDays: AnalyticsRange = 30) => {
-  const [data, setData] = useState<SuperAdminAnalyticsData>(EMPTY);
+  // null = nothing has loaded yet (show a skeleton, never zeros). Once a
+  // fetch succeeds the last good data is kept across refreshes/range
+  // changes and across later failures.
+  const [data, setData] = useState<SuperAdminAnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
 
   const fetchAnalytics = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     setLoading(true);
+    setError(null);
     try {
       const startDate = isoDateNDaysAgo(rangeDays);
       const todayIso = new Date().toISOString().slice(0, 10);
@@ -58,6 +58,9 @@ export const useSuperAdminAnalytics = (rangeDays: AnalyticsRange = 30) => {
         // Chambers (for the hospital leaderboard's display name).
         supabase.from('chambers').select('id, hospital_name'),
       ]);
+
+      const firstError = [profilesRes, appointmentsRes, doctorProfilesRes, chambersRes].find(r => r.error)?.error;
+      if (firstError) throw firstError;
 
       const profiles = profilesRes.data || [];
       const appointments = appointmentsRes.data || [];
@@ -81,7 +84,8 @@ export const useSuperAdminAnalytics = (rangeDays: AnalyticsRange = 30) => {
       const approvalFunnel = { pending: 0, approved: 0, rejected: 0 };
       // Re-derive from a fresh, all-time doctor fetch so the funnel isn't
       // artificially limited to the selected date range.
-      const { data: allDoctors } = await supabase.from('profiles').select('registration_status').eq('role', 'DOCTOR');
+      const { data: allDoctors, error: allDoctorsError } = await supabase.from('profiles').select('registration_status').eq('role', 'DOCTOR');
+      if (allDoctorsError) throw allDoctorsError;
       (allDoctors || []).forEach((d: any) => {
         if (d.registration_status === 'pending') approvalFunnel.pending += 1;
         else if (d.registration_status === 'approved') approvalFunnel.approved += 1;
@@ -92,7 +96,7 @@ export const useSuperAdminAnalytics = (rangeDays: AnalyticsRange = 30) => {
       const revenueByDay = new Map<string, number>();
       let estimatedRevenueTotal = 0;
       appointments.forEach((a: any) => {
-        if (a.payment_status !== 'paid') return;
+        if (a.status !== 'completed' || a.payment_status !== 'paid') return;
         const fee = a.fee || 0;
         estimatedRevenueTotal += fee;
         revenueByDay.set(a.appointment_date, (revenueByDay.get(a.appointment_date) || 0) + fee);
@@ -123,7 +127,7 @@ export const useSuperAdminAnalytics = (rangeDays: AnalyticsRange = 30) => {
         const name = chamberNameById.get(a.hospital_id) || a.hospital_name || 'Unknown';
         const entry = hospitalAgg.get(name) || { appointments: 0, revenue: 0 };
         entry.appointments += 1;
-        if (a.payment_status === 'paid') entry.revenue += (a.fee || 0);
+        if (a.status === 'completed' && a.payment_status === 'paid') entry.revenue += (a.fee || 0);
         hospitalAgg.set(name, entry);
       });
       const hospitalLeaderboard = Array.from(hospitalAgg.entries())
@@ -134,22 +138,26 @@ export const useSuperAdminAnalytics = (rangeDays: AnalyticsRange = 30) => {
       // ── Repeat booking rate proxy ───────────────────────────────────────
       const completedByPatient = new Map<string, number>();
       appointments.forEach((a: any) => {
-        if (a.payment_status !== 'paid') return;
+        if (a.status !== 'completed') return;
         completedByPatient.set(a.patient_id, (completedByPatient.get(a.patient_id) || 0) + 1);
       });
       const patientsWithVisit = completedByPatient.size;
       const repeatPatients = Array.from(completedByPatient.values()).filter(c => c > 1).length;
       const repeatBookingRate = patientsWithVisit > 0 ? Math.round((repeatPatients / patientsWithVisit) * 100) : 0;
 
+      if (requestId !== requestIdRef.current) return; // superseded by a newer fetch
       setData({
         growth, revenueTrend, approvalFunnel, statusBreakdown, specialtyBreakdown,
         hospitalLeaderboard, repeatBookingRate, estimatedRevenueTotal,
       });
-    } catch (error) {
-      console.error('Failed to load super admin analytics', error);
-      setData(EMPTY);
+    } catch (err) {
+      if (requestId !== requestIdRef.current) return;
+      console.error('Failed to load super admin analytics', err);
+      // Keep any previously loaded data; on a first-load failure `data`
+      // stays null so the UI shows an error instead of false zeros.
+      setError('Analytics could not be loaded.');
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
   }, [rangeDays]);
 
@@ -157,5 +165,5 @@ export const useSuperAdminAnalytics = (rangeDays: AnalyticsRange = 30) => {
     fetchAnalytics();
   }, [fetchAnalytics]);
 
-  return { data, loading, refresh: fetchAnalytics };
+  return { data, loading, error, refresh: fetchAnalytics };
 };
