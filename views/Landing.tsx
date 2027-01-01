@@ -4,6 +4,8 @@ import { Button } from '../components/ui/Button';
 import { Search, Activity, ArrowRight, Star, MapPin, GraduationCap, ShieldCheck } from 'lucide-react';
 import { UserRole, Doctor } from '../types';
 import { fetchDoctors } from '../storage';
+import { supabase } from '../supabase';
+import { PublicPlatformStats, publicStatItems } from '../utils/adminOps';
 
 interface LandingProps {
   onNavigate: (path: string) => void;
@@ -21,6 +23,18 @@ export const Landing: React.FC<LandingProps> = ({ onNavigate, onLoginRequest, on
     fetchDoctors().then(setDoctors);
   }, []);
 
+  // Public stats come only from real platform counts; while loading, on
+  // error, or when a count is zero the figure is simply not shown.
+  const [platformStats, setPlatformStats] = useState<PublicPlatformStats | null>(null);
+  React.useEffect(() => {
+    let cancelled = false;
+    supabase.rpc('public_platform_stats').then(({ data, error }) => {
+      if (!cancelled && !error && data) setPlatformStats(data as PublicPlatformStats);
+    });
+    return () => { cancelled = true; };
+  }, []);
+  const statItems = publicStatItems(platformStats);
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onNavigate('/patient/home');
@@ -33,7 +47,7 @@ export const Landing: React.FC<LandingProps> = ({ onNavigate, onLoginRequest, on
       <div className="text-center max-w-4xl space-y-8 relative w-full px-4">
         <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-medical-50 text-medical-700 text-sm font-bold shadow-ds-pill mb-4">
           <span className="w-2 h-2 rounded-full bg-medical-500"></span>
-          #1 Doctor Appointment Platform in Bangladesh
+          Doctor appointments with live serial tracking in Bangladesh
         </div>
 
         <h1 className="font-display text-5xl md:text-7xl font-bold text-ink-800 tracking-tight leading-[1.1]">
@@ -47,6 +61,17 @@ export const Landing: React.FC<LandingProps> = ({ onNavigate, onLoginRequest, on
           The easiest way to book specialists and track live serials. <br className="hidden md:block" />
           <span className="font-bold text-ink-800 underline decoration-medical-200 decoration-4">No login needed</span> to browse.
         </p>
+
+        {statItems.length > 0 && (
+          <dl className="flex flex-wrap justify-center gap-x-10 gap-y-4" aria-label="Platform statistics">
+            {statItems.map(item => (
+              <div key={item.label} className="text-center">
+                <dd className="font-stat text-3xl font-bold text-ink-800">{item.value.toLocaleString('en-IN')}</dd>
+                <dt className="text-xs font-black uppercase tracking-widest text-ink-500">{item.label}</dt>
+              </div>
+            ))}
+          </dl>
+        )}
 
         {/* SEARCH BAR (FIXED: CLEARER, MORE CLICKABLE) */}
         <form onSubmit={handleSearchSubmit} className="relative max-w-3xl mx-auto w-full z-20 mt-10">

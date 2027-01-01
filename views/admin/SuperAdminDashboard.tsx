@@ -1,6 +1,6 @@
 import {PilotReport} from '../../components/admin/PilotReport';
 import React, { useState } from 'react';
-import { LayoutDashboard, Database, Pill, Settings, Building, Image, Palette, UserCheck } from 'lucide-react';
+import { LayoutDashboard, Database, Pill, Settings, Building, Image, Palette, UserCheck, Scale, ScrollText } from 'lucide-react';
 import { useAuth } from '../../AuthContext';
 import { useSuperAdminData } from '../../hooks/useSuperAdminData';
 import { AdminLayout, AdminNavItem } from '../../components/layout/AdminLayout';
@@ -14,8 +14,10 @@ import { HospitalRegistrationQueue } from '../../components/admin/HospitalRegist
 import { PricingSettings } from '../../components/admin/PricingSettings';
 import { HomepageManager } from '../../components/admin/HomepageManager';
 import { BrandingSettings } from './BrandingSettings';
+import { AdminOperations } from '../../components/admin/AdminOperations';
+import { AuditLogViewer } from '../../components/admin/AuditLogViewer';
 
-type TabType = 'OVERVIEW' | 'APPROVALS' | 'DATABASE' | 'HOSPITALS' | 'MEDICINES' | 'SETTINGS' | 'HOMEPAGE' | 'BRANDING';
+type TabType = 'OVERVIEW' | 'APPROVALS' | 'OPERATIONS' | 'AUDIT' | 'DATABASE' | 'HOSPITALS' | 'MEDICINES' | 'SETTINGS' | 'HOMEPAGE' | 'BRANDING';
 
 export const SuperAdminDashboard: React.FC<{ onNavigate: (path: string) => void; onBrowsePublicSite?: () => void }> = ({ onNavigate, onBrowsePublicSite }) => {
   const { profile, logout } = useAuth();
@@ -40,6 +42,8 @@ export const SuperAdminDashboard: React.FC<{ onNavigate: (path: string) => void;
     { id: 'OVERVIEW', label: 'Overview', icon: LayoutDashboard },
     { id: 'APPROVALS', label: 'Approvals', icon: UserCheck, badge: pendingDoctors.length },
     { id: 'HOSPITALS', label: 'Hospitals', icon: Building },
+    { id: 'OPERATIONS', label: 'Operations', icon: Scale },
+    { id: 'AUDIT', label: 'Audit Log', icon: ScrollText },
     { id: 'DATABASE', label: 'Database', icon: Database },
     { id: 'MEDICINES', label: 'Medicines', icon: Pill },
     { id: 'HOMEPAGE', label: 'Homepage', icon: Image },
@@ -66,6 +70,14 @@ export const SuperAdminDashboard: React.FC<{ onNavigate: (path: string) => void;
 
         {activeTab === 'APPROVALS' && (
           <div className="space-y-8"><ApprovalQueue pendingDoctors={pendingDoctors} onApprove={approveDoctor} onReject={rejectDoctor} /><HospitalRegistrationQueue /></div>
+        )}
+
+        {activeTab === 'OPERATIONS' && (
+          <AdminOperations />
+        )}
+
+        {activeTab === 'AUDIT' && (
+          <AuditLogViewer />
         )}
 
         {activeTab === 'DATABASE' && (

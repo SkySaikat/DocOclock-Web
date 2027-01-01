@@ -230,6 +230,35 @@ export const useHospitalAdminData = () => {
     }
   };
 
+  const updateBranch = async (branchId: string, name: string, address: string, contactInfo?: string) => {
+    if (!hospital?.id) return { success: false, error: 'No hospital' };
+    try {
+      const { error } = await supabase.rpc('hospital_branch_update', {
+        p_hospital: hospital.id, p_branch: branchId, p_name: name,
+        p_address: address, p_contact_info: contactInfo || '',
+      });
+      if (error) throw error;
+      await fetchDashboardData();
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  };
+
+  const deleteBranch = async (branchId: string) => {
+    if (!hospital?.id) return { success: false, error: 'No hospital' };
+    try {
+      const { error } = await supabase.rpc('hospital_branch_delete', {
+        p_hospital: hospital.id, p_branch: branchId,
+      });
+      if (error) throw error;
+      await fetchDashboardData();
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  };
+
   // ─── Sectors ──────────────────────────────────────────────────────────────
 
   const createSector = async (name: string, branchId?: string) => {
@@ -238,6 +267,35 @@ export const useHospitalAdminData = () => {
       const { error } = await supabase.from('hospital_sectors').insert([{
         hospital_id: hospital.id, branch_id: branchId || null, name
       }]);
+      if (error) throw error;
+      await fetchDashboardData();
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  };
+
+  const updateSector = async (sectorId: string, name: string, branchId?: string) => {
+    if (!hospital?.id) return { success: false, error: 'No hospital' };
+    try {
+      const { error } = await supabase.rpc('hospital_sector_update', {
+        p_hospital: hospital.id, p_sector: sectorId, p_name: name,
+        p_branch: branchId || null,
+      });
+      if (error) throw error;
+      await fetchDashboardData();
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  };
+
+  const deleteSector = async (sectorId: string) => {
+    if (!hospital?.id) return { success: false, error: 'No hospital' };
+    try {
+      const { error } = await supabase.rpc('hospital_sector_delete', {
+        p_hospital: hospital.id, p_sector: sectorId,
+      });
       if (error) throw error;
       await fetchDashboardData();
       return { success: true };
@@ -291,8 +349,12 @@ export const useHospitalAdminData = () => {
     searchDoctors,
     addDoctorToRoster,
     createBranch,
+    updateBranch,
+    deleteBranch,
     assignBranchManager,
     createSector,
+    updateSector,
+    deleteSector,
     approveRequest,
     rejectRequest,
     refreshData: fetchDashboardData,

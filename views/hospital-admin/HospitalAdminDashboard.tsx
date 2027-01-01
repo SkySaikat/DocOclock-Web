@@ -1,7 +1,7 @@
 import {WorkspaceNotice} from '../../components/layout/WorkspaceNotice';
 import {HospitalAccounts} from '../../components/hospital-admin/HospitalAccounts';
 import React, { useState } from 'react';
-import { Building2, ActivitySquare, Users, Star, FileText, GitBranch, Tag, Clock, Check, X, Plus, Stethoscope, MapPin, Mail } from 'lucide-react';
+import { Building2, ActivitySquare, Users, Star, FileText, GitBranch, Tag, Clock, Check, X, Plus, Stethoscope, MapPin, Mail, CalendarDays, Wallet, CalendarClock, Pencil, Trash2 } from 'lucide-react';
 import { useAuth } from '../../AuthContext';
 import { useHospitalAdminData } from '../../hooks/useHospitalAdminData';
 import { AdminLayout, AdminNavItem } from '../../components/layout/AdminLayout';
@@ -9,16 +9,21 @@ import { AdminLayout, AdminNavItem } from '../../components/layout/AdminLayout';
 import { HospitalAnalytics } from '../../components/hospital-admin/HospitalAnalytics';
 import { RosterManager } from '../../components/hospital-admin/RosterManager';
 import { ReviewMonitor } from '../../components/hospital-admin/ReviewMonitor';
-import { AdminPrescriptionViewer } from '../../components/admin/AdminPrescriptionViewer';
+import { PrescriptionMetadata } from '../../components/admin/PrescriptionMetadata';
+import { HospitalProfileSettings } from '../../components/hospital-admin/HospitalProfileSettings';
+import { HospitalAppointments } from '../../components/hospital-admin/HospitalAppointments';
+import { HospitalPatients } from '../../components/hospital-admin/HospitalPatients';
+import { HospitalBilling } from '../../components/hospital-admin/HospitalBilling';
+import { HospitalSchedules } from '../../components/hospital-admin/HospitalSchedules';
 
-type TabType = 'ACCOUNTS' | 'ANALYTICS' | 'ROSTER' | 'BRANCHES' | 'SECTORS' | 'REQUESTS' | 'REVIEWS' | 'PRESCRIPTIONS';
+type TabType = 'PROFILE' | 'ANALYTICS' | 'APPOINTMENTS' | 'PATIENTS' | 'BILLING' | 'SCHEDULES' | 'ACCOUNTS' | 'ROSTER' | 'BRANCHES' | 'SECTORS' | 'REQUESTS' | 'REVIEWS' | 'PRESCRIPTIONS';
 
 export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavigate }) => {
   const { logout, profile } = useAuth();
   const {
     loading, loadError, workspaceError, hospital, roster, branches, sectors, doctorRequests, stats, analytics, reviews,
     searchResults, searchDoctors, addDoctorToRoster,
-    createBranch, assignBranchManager, createSector,
+    createBranch, updateBranch, deleteBranch, assignBranchManager, createSector, updateSector, deleteSector,
     approveRequest, rejectRequest, refreshData,
   } = useHospitalAdminData();
 
@@ -34,6 +39,14 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
   // Branch manager assignment
   const [assigningBranch, setAssigningBranch] = useState<string | null>(null);
   const [managerForm, setManagerForm] = useState({ email: '', full_name: '', password: '' });
+
+  // Branch/sector edit + delete (named two-step confirmations)
+  const [editingBranch, setEditingBranch] = useState<string | null>(null);
+  const [branchEditForm, setBranchEditForm] = useState({ name: '', address: '', contact_info: '' });
+  const [deletingBranch, setDeletingBranch] = useState<any | null>(null);
+  const [editingSector, setEditingSector] = useState<string | null>(null);
+  const [sectorEditForm, setSectorEditForm] = useState({ name: '', branch_id: '' });
+  const [deletingSector, setDeletingSector] = useState<any | null>(null);
 
   // Sector form
   const [sectorName, setSectorName] = useState('');
@@ -86,6 +99,44 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
     setSectorBranchId('');
   };
 
+  const handleUpdateBranch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingBranch) return;
+    setSaving(true);
+    const result = await updateBranch(editingBranch, branchEditForm.name, branchEditForm.address, branchEditForm.contact_info);
+    setSaving(false);
+    if (result.success) setEditingBranch(null);
+    else alert('Failed: ' + result.error);
+  };
+
+  const handleDeleteBranch = async () => {
+    if (!deletingBranch) return;
+    setSaving(true);
+    const result = await deleteBranch(deletingBranch.id);
+    setSaving(false);
+    if (result.success) setDeletingBranch(null);
+    else alert('Failed: ' + result.error);
+  };
+
+  const handleUpdateSector = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingSector) return;
+    setSaving(true);
+    const result = await updateSector(editingSector, sectorEditForm.name.trim(), sectorEditForm.branch_id || undefined);
+    setSaving(false);
+    if (result.success) setEditingSector(null);
+    else alert('Failed: ' + result.error);
+  };
+
+  const handleDeleteSector = async () => {
+    if (!deletingSector) return;
+    setSaving(true);
+    const result = await deleteSector(deletingSector.id);
+    setSaving(false);
+    if (result.success) setDeletingSector(null);
+    else alert('Failed: ' + result.error);
+  };
+
   const inputCls = "w-full p-3 rounded-ds-sm border border-ink-200 bg-ink-50 font-bold text-ink-800 outline-none focus:ring-2 focus:ring-medical-500/20 focus:border-medical-500 focus:bg-white transition-all text-sm";
   const labelCls = "block text-[10px] font-black text-ink-400 uppercase tracking-widest mb-1.5";
 
@@ -112,7 +163,12 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
   }
 
   const navItems: AdminNavItem[] = [
+    { id: 'PROFILE',      label: 'Profile',        icon: Building2 },
     { id: 'ANALYTICS',    label: 'Analytics',      icon: ActivitySquare },
+    { id: 'APPOINTMENTS', label: 'Appointments',   icon: CalendarDays },
+    { id: 'PATIENTS',     label: 'Patients',       icon: Users },
+    { id: 'BILLING',      label: 'Billing',        icon: Wallet },
+    { id: 'SCHEDULES',    label: 'Schedules',      icon: CalendarClock },
     { id:'ACCOUNTS', label:'Accounts', icon:Users },
     { id: 'ROSTER',       label: 'Roster',         icon: Users,     badge: roster.length },
     { id: 'BRANCHES',     label: 'Branches',       icon: GitBranch, badge: branches.length },
@@ -133,10 +189,15 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
       recipientId={profile?.id}
       onNavigateNotification={onNavigate}
     >
-      {workspaceError && !['BRANCHES','SECTORS'].includes(activeTab) ? <WorkspaceNotice message={workspaceError} retry={refreshData}/> : (
+      {workspaceError && !['BRANCHES','SECTORS','PROFILE','APPOINTMENTS','PATIENTS','BILLING','SCHEDULES','PRESCRIPTIONS'].includes(activeTab) ? <WorkspaceNotice message={workspaceError} retry={refreshData}/> : (
         <div className="space-y-8">
           {activeTab === 'ACCOUNTS' && <HospitalAccounts hospitalId={hospital.id} branches={branches} onChange={()=>void refreshData()} />}
+          {activeTab === 'PROFILE' && <HospitalProfileSettings hospital={hospital} onSaved={() => void refreshData()} />}
           {activeTab === 'ANALYTICS' && <HospitalAnalytics stats={stats} analytics={analytics} />}
+          {activeTab === 'APPOINTMENTS' && <HospitalAppointments hospitalId={hospital.id} />}
+          {activeTab === 'PATIENTS' && <HospitalPatients hospitalId={hospital.id} />}
+          {activeTab === 'BILLING' && <HospitalBilling hospitalId={hospital.id} />}
+          {activeTab === 'SCHEDULES' && <HospitalSchedules hospitalId={hospital.id} />}
 
           {activeTab === 'ROSTER' && (
             <RosterManager roster={roster} searchResults={searchResults} onSearch={searchDoctors} onAddDoctor={addDoctorToRoster} />
@@ -189,13 +250,54 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
                             )}
                           </div>
                         </div>
-                        <button
-                          onClick={() => { setAssigningBranch(br.id); setManagerForm({ email: '', full_name: '', password: '' }); }}
-                          className="flex items-center gap-1.5 px-3 py-1.5 bg-medical-500 text-white text-xs font-black rounded-ds-sm"
-                        >
-                          <Mail size={12} /> {br.manager ? 'Reassign Manager' : 'Assign Manager'}
-                        </button>
+                        <div className="flex flex-wrap gap-2 shrink-0">
+                          <button
+                            onClick={() => { setAssigningBranch(br.id); setManagerForm({ email: '', full_name: '', password: '' }); }}
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-medical-500 text-white text-xs font-black rounded-ds-sm"
+                          >
+                            <Mail size={12} /> {br.manager ? 'Reassign Manager' : 'Assign Manager'}
+                          </button>
+                          <button
+                            onClick={() => { setEditingBranch(br.id); setBranchEditForm({ name: br.name, address: br.address, contact_info: br.contact_info || '' }); }}
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-ink-100 text-ink-700 text-xs font-black rounded-ds-sm"
+                          >
+                            <Pencil size={12} /> Edit
+                          </button>
+                          <button
+                            onClick={() => setDeletingBranch(br)}
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 text-red-600 text-xs font-black rounded-ds-sm border border-red-100"
+                          >
+                            <Trash2 size={12} /> Delete
+                          </button>
+                        </div>
                       </div>
+                      {editingBranch === br.id && (
+                        <form onSubmit={handleUpdateBranch} className="mt-4 pt-4 border-t border-ink-100 space-y-3">
+                          <p className="text-xs font-black text-medical-600 uppercase tracking-widest">Edit Branch</p>
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div><label className={labelCls}>Branch Name</label><input required className={inputCls} value={branchEditForm.name} onChange={e => setBranchEditForm(p => ({ ...p, name: e.target.value }))} /></div>
+                            <div><label className={labelCls}>Address</label><input required className={inputCls} value={branchEditForm.address} onChange={e => setBranchEditForm(p => ({ ...p, address: e.target.value }))} /></div>
+                            <div><label className={labelCls}>Contact Info</label><input className={inputCls} value={branchEditForm.contact_info} onChange={e => setBranchEditForm(p => ({ ...p, contact_info: e.target.value }))} /></div>
+                          </div>
+                          <div className="flex gap-2">
+                            <button type="submit" disabled={saving} className="px-4 py-2 bg-medical-500 text-white text-xs font-black rounded-ds-sm disabled:opacity-50">{saving ? 'Saving...' : 'Save Branch'}</button>
+                            <button type="button" onClick={() => setEditingBranch(null)} className="px-4 py-2 bg-ink-200 text-ink-700 text-xs font-black rounded-ds-sm">Cancel</button>
+                          </div>
+                        </form>
+                      )}
+                      {deletingBranch?.id === br.id && (
+                        <div role="alertdialog" aria-label={`Confirm deleting branch ${br.name}`} className="mt-4 pt-4 border-t border-red-100 space-y-3">
+                          <p className="text-sm font-bold text-red-700">
+                            Delete branch “{br.name}”? Its sectors are removed and chambers/doctors are
+                            unlinked from the branch. Deletion is refused while a manager is assigned
+                            or patients are still queued there. This is audit-logged.
+                          </p>
+                          <div className="flex gap-2">
+                            <button onClick={handleDeleteBranch} disabled={saving} className="px-4 py-2 bg-red-600 text-white text-xs font-black rounded-ds-sm disabled:opacity-50">{saving ? 'Deleting...' : `Delete ${br.name}`}</button>
+                            <button onClick={() => setDeletingBranch(null)} className="px-4 py-2 bg-ink-200 text-ink-700 text-xs font-black rounded-ds-sm">Keep Branch</button>
+                          </div>
+                        </div>
+                      )}
                       {assigningBranch === br.id && (
                         <form onSubmit={handleAssignManager} className="mt-4 pt-4 border-t border-ink-100 space-y-3">
                           <p className="text-xs font-black text-medical-600 uppercase tracking-widest">Assign Branch Manager</p>
@@ -244,7 +346,51 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
                   {sectors.map(sector => (
                     <div key={sector.id} className="bg-white border border-medical-100 rounded-ds-sm p-4">
                       <p className="font-black text-ink-800">{sector.name}</p>
-                      {sector.branch_id && <p className="text-xs text-medical-500 font-medium mt-0.5">{branches.find(b => b.id === sector.branch_id)?.name || 'Branch sector'}</p>}
+                      <p className="text-xs text-medical-500 font-medium mt-0.5">
+                        {sector.branch_id ? (branches.find(b => b.id === sector.branch_id)?.name || 'Branch sector') : 'Hospital-wide'}
+                      </p>
+                      <div className="flex gap-2 mt-3">
+                        <button
+                          onClick={() => { setEditingSector(sector.id); setSectorEditForm({ name: sector.name, branch_id: sector.branch_id || '' }); }}
+                          className="flex items-center gap-1.5 px-3 py-1.5 bg-ink-100 text-ink-700 text-xs font-black rounded-ds-sm"
+                        >
+                          <Pencil size={12} /> Edit
+                        </button>
+                        <button
+                          onClick={() => setDeletingSector(sector)}
+                          className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 text-red-600 text-xs font-black rounded-ds-sm border border-red-100"
+                        >
+                          <Trash2 size={12} /> Delete
+                        </button>
+                      </div>
+                      {editingSector === sector.id && (
+                        <form onSubmit={handleUpdateSector} className="mt-3 pt-3 border-t border-ink-100 space-y-3">
+                          <div><label className={labelCls}>Sector Name</label><input required className={inputCls} value={sectorEditForm.name} onChange={e => setSectorEditForm(p => ({ ...p, name: e.target.value }))} /></div>
+                          <div>
+                            <label className={labelCls}>Branch</label>
+                            <select className={inputCls} value={sectorEditForm.branch_id} onChange={e => setSectorEditForm(p => ({ ...p, branch_id: e.target.value }))}>
+                              <option value="">Hospital-wide</option>
+                              {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                            </select>
+                          </div>
+                          <div className="flex gap-2">
+                            <button type="submit" disabled={saving} className="px-4 py-2 bg-medical-500 text-white text-xs font-black rounded-ds-sm disabled:opacity-50">{saving ? 'Saving...' : 'Save'}</button>
+                            <button type="button" onClick={() => setEditingSector(null)} className="px-4 py-2 bg-ink-200 text-ink-700 text-xs font-black rounded-ds-sm">Cancel</button>
+                          </div>
+                        </form>
+                      )}
+                      {deletingSector?.id === sector.id && (
+                        <div role="alertdialog" aria-label={`Confirm deleting sector ${sector.name}`} className="mt-3 pt-3 border-t border-red-100 space-y-3">
+                          <p className="text-sm font-bold text-red-700">
+                            Delete sector “{sector.name}”? Doctors and chambers keep working but lose
+                            this sector label. Refused while patients are queued in it. Audit-logged.
+                          </p>
+                          <div className="flex gap-2">
+                            <button onClick={handleDeleteSector} disabled={saving} className="px-4 py-2 bg-red-600 text-white text-xs font-black rounded-ds-sm disabled:opacity-50">{saving ? 'Deleting...' : `Delete ${sector.name}`}</button>
+                            <button onClick={() => setDeletingSector(null)} className="px-4 py-2 bg-ink-200 text-ink-700 text-xs font-black rounded-ds-sm">Keep Sector</button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -304,7 +450,7 @@ export const HospitalAdminDashboard: React.FC<{ onNavigate: (path: string) => vo
           )}
 
           {activeTab === 'REVIEWS' && <ReviewMonitor reviews={reviews} />}
-          {activeTab === 'PRESCRIPTIONS' && <AdminPrescriptionViewer hospitalId={hospital?.id} />}
+          {activeTab === 'PRESCRIPTIONS' && <PrescriptionMetadata hospitalId={hospital.id} />}
         </div>
     )}
     </AdminLayout>
