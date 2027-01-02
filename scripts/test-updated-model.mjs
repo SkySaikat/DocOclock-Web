@@ -130,6 +130,13 @@ export async function testUpdatedModel(db,asRole,{patient,other,doctor,chamber,a
  // Reused verified mobile does not grant a fresh free allowance.
  await db.query("update auth.users set phone='8801300000001' where id=$1",[other]);
  await asRole('authenticated',other);await assert.rejects(db.query('select public.serial_fee_quote($1)',[chamber]),/already linked/);
+ // Changing the verified mobile re-links the same booking account:
+ // allowance/credits are preserved, paid booking is not blocked.
+ await asRole('postgres');await db.query("update auth.users set phone='8801300000099',phone_confirmed_at=now() where id=$1",[patient]);
+ await asRole('authenticated',patient);wallet=await scalar('select public.serial_wallet()');
+ assert.equal(wallet.verified,true);assert.equal(wallet.freeRemaining,0,'phone change must not reset the free allowance');
+ await asRole('postgres');assert.equal(await scalar('select mobile from private.booking_accounts where profile_id=$1',[patient]),'8801300000099');
+ assert.equal(await scalar('select free_used from private.booking_accounts where profile_id=$1',[patient]),5);
  console.log('PASS: verified-mobile free five, family retry identity, reschedule transfer, sixth-booking payment hold, server-only/idempotent settlement, promo cap, assistant ledger isolation, credits, no-show, late payment/cancel, report exemption and closed-session guard.');
  await asRole('postgres');
  const admin='10000000-0000-0000-0000-000000000777';

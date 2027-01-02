@@ -84,9 +84,9 @@ export function validateDoctorApplication(input: DoctorApplicationInput): string
     if (
       !/^\d{2}:\d{2}$/.test(input.scheduleStart || '') ||
       !/^\d{2}:\d{2}$/.test(input.scheduleEnd || '') ||
-      (input.scheduleEnd || '') <= (input.scheduleStart || '')
+      (input.scheduleEnd || '') === (input.scheduleStart || '')
     )
-      return 'Enter a valid chamber schedule (start before end).';
+      return 'Enter a valid chamber schedule (start and end must differ; overnight sessions may end after midnight).';
     const max = input.maxPatients ? Number(input.maxPatients) : 30;
     if (!Number.isInteger(max) || max < 1 || max > 200) return 'Daily patient limit must be 1–200.';
   }
@@ -171,8 +171,8 @@ export function registrationStatusMessage(
       return 'Your account is awaiting approval. You can sign in once it is approved — for doctors, after BMDC verification; for hospital-created assistants, after your doctor approves.';
     case 'rejected':
       return rejectionReason
-        ? `Your application was not approved: ${rejectionReason} Contact support if you believe this is wrong.`
-        : 'Your application was not approved. Contact support for the reason and how to re-apply.';
+        ? `Your application was not approved: ${rejectionReason} Correct the issue and re-apply with the same email from the doctor application page.`
+        : 'Your application was not approved. You may correct your details and re-apply with the same email from the doctor application page.';
     case 'suspended':
       return 'Your account has been suspended and access is revoked. Contact your hospital administrator or platform support.';
     default:

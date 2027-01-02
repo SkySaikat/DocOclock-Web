@@ -30,8 +30,10 @@ export const DoctorAnalytics: React.FC<{ onNavigate?: (path: string) => void }> 
          setIsLoading(true);
 
          try {
-            // Fetch all appointments for this doctor
-            const myAppointments = await fetchAppointments({ doctorId: currentDoctorId });
+            // Analytics only ever shows the current year; date-filter server-side
+            // instead of loading the doctor's entire appointment history.
+            const today = getLocalISODate();
+            const myAppointments = await fetchAppointments({ doctorId: currentDoctorId, fromDate: today.slice(0,4)+'-01-01', toDate: today });
             setAppointments(myAppointments);
 
             // Load chambers/hospitals

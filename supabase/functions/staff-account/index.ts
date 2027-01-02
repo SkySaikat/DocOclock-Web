@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.97.0';
 
-// Server-side staff provisioning + admin password reset.
+// Server-side admin password reset. (Assistant provisioning is invite-based
+// via hospital-account; the old create_assistant action is retired below.)
 // Passwords are set only through Supabase Auth here; the browser never
 // hashes or writes password material (profiles.password writes are revoked
 // in migration 202701010003). Existing identities are never reassigned.
@@ -23,6 +24,10 @@ Deno.serve(async req => {
     if (raw.length > 8000) return reply({ error: 'Request too large' }, 413);
     const input = JSON.parse(raw);
     const action = String(input.action || '');
+    // Retired (PR1 audit finding 20): assistants are now invite-provisioned via
+    // hospital-account (invitee sets their own password). This password-setting
+    // create_assistant path had no caller and must not be revived.
+    if (action === 'create_assistant') return reply({ error: 'This endpoint action is retired. Invite the assistant instead.' }, 410);
     const password = String(input.password || '');
     if (password.length < 12 || password.length > 128) {
       return reply({ error: 'Enter a password of 12–128 characters.' }, 400);
@@ -31,33 +36,6 @@ Deno.serve(async req => {
     const key = Array.from(new Uint8Array(digest), v => v.toString(16).padStart(2, '0')).join('');
     const { data: allowed, error: rateError } = await admin.rpc('consume_auth_attempt', { p_key: key, p_limit: 10, p_window_seconds: 600 });
     if (rateError || !allowed) return reply({ error: 'Too many account requests. Try again in 10 minutes.' }, 429);
-
-    if (action === 'create_assistant') {
-      const name = String(input.name || '').trim();
-      const phone = String(input.phone || '').trim();
-      if (name.length < 2 || name.length > 120) return reply({ error: 'Enter the assistant full name.' }, 400);
-      if (!/^01[3-9][0-9]{8}$/.test(phone)) return reply({ error: 'Enter a valid Bangladesh mobile number (01xxxxxxxxx).' }, 400);
-      // Assistants sign in by phone via auth-bridge; the Auth identity uses a
-      // synthetic email that is stored on the profile so sign-in matches.
-      const email = `assistant+${phone}@accounts.dococlock.invalid`;
-      const { data: created, error: createError } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: name } });
-      if (createError || !created.user) {
-        return reply({ error: 'Assistant account could not be created. The mobile number may already be registered; existing accounts are never overwritten.' }, 409);
-      }
-      const { data: profileId, error: saveError } = await admin.rpc('assistant_account_finalize', {
-        p_actor: user.id, p_auth: created.user.id, p_email: email, p_name: name, p_phone: phone,
-        p_permissions: {
-          manage_queue: input.permissions?.manage_queue === true,
-          manage_appointments: input.permissions?.manage_appointments === true,
-        },
-      });
-      if (saveError) {
-        const { error: cleanupError } = await admin.auth.admin.deleteUser(created.user.id);
-        if (cleanupError) console.error('Assistant provisioning cleanup required', created.user.id);
-        return reply({ error: cleanupError ? 'Account setup did not finish. Contact the platform administrator before retrying.' : saveError.message }, 400);
-      }
-      return reply({ success: true, profileId });
-    }
 
     if (action === 'reset_password') {
       const targetId = String(input.targetId || '');

@@ -4,6 +4,7 @@ import { useToast } from '../../components/ToastProvider';
 import { DashboardButton, DS_ICONS, MaskIcon, SearchField, SortMenu, ViewToggleButton } from '../../components/dashboard';
 import { useMenu, RowMenu, TableHead, TableCell, TableEnd, PersonCell, PaginationBar, FilterPill, formatLongDate } from '../../components/patient/DsTable';
 import { PatientStorage, fetchPrescriptions, downloadPrescriptionPDF } from '../../storage';
+import { formatMedicineName, instructionLabel } from '../../utils/prescriptionMedicine';
 import { supabase } from '../../supabase';
 
 
@@ -20,8 +21,8 @@ export const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
    const handleDownload = async (rxId: string) => {
       try {
          setDownloadingRxId(rxId);
-         await downloadPrescriptionPDF(rxId);
-         showToast('Prescription PDF downloaded.', 'success');
+         const result = await downloadPrescriptionPDF(rxId);
+         showToast(result === 'print' ? 'Bangla text opened in the print view — choose Save as PDF there.' : 'Prescription PDF downloaded.', 'success', 6000);
       } catch (error) {
          console.error('Download failed:', error);
          showToast('Failed to download prescription. Please try again.', 'error');
@@ -214,11 +215,11 @@ export const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
                   {rx.medicines.map((med: any, i: number) => (
                      <div key={i} className="relative group">
                         <h4 className="font-black text-ink-800 text-base md:text-lg flex items-center gap-2">
-                           {i + 1}. {med.name}
+                           {i + 1}. {formatMedicineName(med)}
                         </h4>
                         <div className="flex items-center gap-6 mt-3">
                            <div className="bg-ink-100 px-3 py-1 rounded-ds-sm font-black tracking-widest text-ink-800 text-xs border border-ink-200">{med.dosage}</div>
-                           <div className="text-xs text-ink-500 font-bold uppercase tracking-wider">{med.beforeAfterMeal} Meal • {med.durationDays} Days</div>
+                           <div className="text-xs text-ink-500 font-bold uppercase tracking-wider">{instructionLabel(med.instruction, med.beforeAfterMeal)} • {med.durationDays} Days</div>
                         </div>
                      </div>
                   ))}

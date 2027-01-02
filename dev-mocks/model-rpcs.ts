@@ -73,7 +73,7 @@ registerRpc('save_prescription', ({p_rx:rx}) => {
    tests_recommended:rx.testsRecommended,follow_up_date:rx.followUpDate,notes:rx.notes,patient_name:rx.patientName || visit.patient_name,
    patient_age:rx.patientAge ?? visit.patient_age,patient_gender:rx.patientGender || visit.patient_gender,created_at:new Date().toISOString()});
  for (const med of rx.medicines) table('prescription_medicines').push({id:crypto.randomUUID(),prescription_id:rx.id,
-   name:med.name,dosage:med.dosage,duration_days:med.durationDays,before_after_meal:med.beforeAfterMeal,start_date:med.startDate});
+   name:med.name,strength:med.strength || null,route:med.route || null,dosage:med.dosage,duration_days:med.durationDays,before_after_meal:med.beforeAfterMeal,instruction:med.instruction || (med.beforeAfterMeal==='before'?'Before meal':'After meal'),start_date:med.startDate});
  Object.assign(visit,{has_prescription:true,no_prescription:false,prescription_id:rx.id});
  if (rx.completeAppointment) { visit.status = 'completed'; visit.consultation_end_time = new Date().toISOString(); }
  return ok(null);

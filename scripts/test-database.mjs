@@ -1,5 +1,6 @@
 import {testHospitalAccounts} from './test-hospital-accounts.mjs';
 import {testProvisioningRegistration} from './test-provisioning-registration.mjs';
+import {testAuditSliceA} from './test-audit-slice-a.mjs';
 import {testUpdatedModel} from './test-updated-model.mjs';
 import {PGlite} from '@electric-sql/pglite';
 import {readFile,readdir} from 'node:fs/promises';
@@ -135,7 +136,7 @@ await asRole('authenticated',patient);
 for(let i=1;i<=4;i++) {
  const id=`30000000-0000-0000-0000-${String(i).padStart(12,'0')}`;
  const a=(await db.query("select public.book_appointment($1,$2,$3,'QA Capacity',null,null,1,'01300000001') as a",[tiny,date,id])).rows[0].a;
- assert.equal(a.booking_slot_number,1);assert.equal(a.serial_number,i);assert.equal(a.appointment_time,`17:${String((i-1)*15).padStart(2,'0')}`);
+ assert.equal(a.booking_slot_number,1);assert.equal(a.serial_number,i);assert.equal(a.appointment_time,'17:00','ETA follows patients ahead (none after cancellation), not the growing serial');
  await db.query('select public.cancel_appointment($1)',[a.id]);
  const free=(await db.query('select public.booking_availability($1,$2) as a',[tiny,date])).rows[0].a;
  assert.equal(free.count,0);assert.deepEqual(free.takenSerials,[]);
@@ -156,7 +157,7 @@ assert.equal(autoSecond.booking_slot_number,2,'a client cannot choose an earlier
 await assert.rejects(db.query('select public.reschedule_appointment($1,$2,$3,99)',[autoFirst.id,date,'40000000-0000-0000-0000-000000000099']),/different date/);
 await db.query('select public.cancel_appointment($1)',[autoFirst.id]);
 const autoThird=(await db.query("select public.book_appointment($1,$2,$3,'QC auto third',null,null,1,'01300000001') a",[elapsedChamber,date,'40000000-0000-0000-0000-000000000098'])).rows[0].a;
-assert.equal(autoThird.serial_number,3);assert.equal(autoThird.booking_slot_number,1);assert.equal(autoThird.appointment_time,'00:02','reused capacity never jumps ahead of an earlier booking');
+assert.equal(autoThird.serial_number,3);assert.equal(autoThird.booking_slot_number,1);assert.equal(autoThird.appointment_time,'00:01','ETA follows the one active patient ahead after cancellation');
 const walkRequest='40000000-0000-0000-0000-000000000003';
 const walk=()=>db.query("select public.register_walk_in($1,$2,'QA Walk In','01300000000',30,'Other',null) as a",[chamber,walkRequest]);
 await assert.rejects(walk(),/Not authorized/);
@@ -235,5 +236,6 @@ const dayAfter=(await db.query(`select ($1::date+1)::text as date`,[later])).row
 await testUpdatedModel(db,asRole,{patient,other,doctor,chamber,assistant,today,date:later,later:dayAfter});
 await testHospitalAccounts(db,asRole);
 await testProvisioningRegistration(db,asRole);
+await testAuditSliceA(db,asRole);
 await db.close();
 console.log('PASS: anonymous isolation, private profiles, role escalation denial, cross-patient isolation, queue redaction, idempotency, duplicates, serial allocation, cancellation notifications, consultation transitions prescription atomicity/isolation, paid-status authorization, reschedule rollback, and rate-limit boundaries/privileges.');

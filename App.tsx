@@ -55,6 +55,7 @@ const BranchManagerDashboard = lazy(() => import('./views/branch-manager/BranchM
 import { UserRole, Doctor, Patient } from './types';
 
 import { PatientStorage, DoctorStorage } from './storage';
+import { leavingPrescriptionPage } from './utils/prescriptionMedicine';
 
 import { useAuth } from './AuthContext';
 import { useToast } from './components/ToastProvider';
@@ -96,7 +97,9 @@ const App: React.FC = () => {
       setSelectedDoctor(null);
       setActiveAppointmentId(new URLSearchParams(window.location.search).get('appointment'));
       const path = normalizePath(window.location.pathname);
-      setCurrentPath(!path || path === '/index.html' ? '/' : path);
+      const nextPath = !path || path === '/index.html' ? '/' : path;
+      // Leaving the prescription page unsaved drops the bound patient (finding 5).
+      setCurrentPath(prev => { if (leavingPrescriptionPage(prev, nextPath)) setActiveRxPatient(null); return nextPath; });
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -132,6 +135,7 @@ const App: React.FC = () => {
   }, [profile, authRole, authLoading]);
 
   const navigate = (path: string, appointmentId?: string, category: string = 'All') => {
+    if (leavingPrescriptionPage(currentPath, path)) setActiveRxPatient(null);
     if ((path === '/' || path === '/patient/home') && (currentPath === '/' || currentPath === '/patient/home')) {
       setFocusSearchTrigger(Date.now());
     }

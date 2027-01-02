@@ -12,7 +12,7 @@ import {
     fetchAppointments,
     PracticeChamber,
     fetchQueueSession,
-    upsertQueueSession,
+    updateReservedSlotsCount,
     QueueSession,
     DEFAULT_SESSION_META
 } from '../../storage';
@@ -98,22 +98,15 @@ export const PatientManualRegistry: React.FC<PatientManualRegistryProps> = ({ on
         if (!doctor?.id || !selectedChamberId) return;
         setIsSavingReserved(true);
         try {
-            const currentSession = queueSession || {
-                doctorId: doctor.id,
-                hospitalId: selectedChamberId,
-                date: today,
-                isDoctorArrived: false,
-                sessionStatus: 'NOT_STARTED',
-                reservedSlotsCount: 0,
-                meta: DEFAULT_SESSION_META
-            };
-
-            const updatedSession = { ...currentSession, reservedSlotsCount: count };
-            await upsertQueueSession(updatedSession);
-            setQueueSession(updatedSession);
+            // Column-only update: writing the whole (possibly stale) session
+            // here used to undo e.g. "doctor arrived" set in SerialManager.
+            await updateReservedSlotsCount(doctor.id, selectedChamberId, today, count);
+            setQueueSession(prev => prev ? { ...prev, reservedSlotsCount: count } : prev);
             setReservedSlotsCount(count);
         } catch (error) {
             console.error('Error saving reserved count:', error);
+            setFormError('Reserved places could not be saved. Please retry.');
+            showToast('Reserved places could not be saved. Please retry.','error');
         } finally {
             setIsSavingReserved(false);
         }

@@ -77,7 +77,8 @@ export const DoctorPrescriptionList: React.FC<{ doctorId?: string; onAdd: () => 
   const download = async (id: string) => {
     try {
       setDownloadingId(id);
-      await downloadPrescriptionPDF(id);
+      const result = await downloadPrescriptionPDF(id);
+      if (result === 'print') showToast('Bangla text opened in the print view — choose Save as PDF there.', 'info', 6000);
     } catch (e) {
       console.error('Download failed:', e);
       showToast('Failed to download prescription. Please try again.', 'error');

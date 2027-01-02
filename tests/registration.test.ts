@@ -79,8 +79,12 @@ describe('doctor application validation', () => {
     expect(validateDoctorApplication({ ...doctor, consultationFee: '-5' })).toMatch(/fee/);
     expect(validateDoctorApplication({ ...doctor, scheduleDays: [] })).toMatch(/day/);
     expect(
-      validateDoctorApplication({ ...doctor, scheduleStart: '21:00', scheduleEnd: '17:00' }),
+      validateDoctorApplication({ ...doctor, scheduleStart: '17:00', scheduleEnd: '17:00' }),
     ).toMatch(/schedule/);
+    // Overnight chambers (ending after midnight) are valid.
+    expect(
+      validateDoctorApplication({ ...doctor, scheduleStart: '20:00', scheduleEnd: '02:00' }),
+    ).toBeNull();
     expect(validateDoctorApplication({ ...doctor, maxPatients: '0' })).toMatch(/limit/);
   });
   it('normalises BMDC for duplicate comparison', () => {
@@ -139,7 +143,7 @@ describe('registration status messages', () => {
   it('distinguishes pending, rejected (with reason) and suspended', () => {
     expect(registrationStatusMessage('pending')).toMatch(/awaiting approval/);
     expect(registrationStatusMessage('rejected', 'BMDC mismatch')).toMatch(/BMDC mismatch/);
-    expect(registrationStatusMessage('rejected')).toMatch(/not approved/);
+    expect(registrationStatusMessage('rejected')).toMatch(/re-apply/);
     expect(registrationStatusMessage('suspended')).toMatch(/suspended/);
     expect(
       new Set(['pending', 'rejected', 'suspended'].map((s) => registrationStatusMessage(s))).size,

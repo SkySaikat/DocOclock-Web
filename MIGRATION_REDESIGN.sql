@@ -1,17 +1,16 @@
--- ARCHIVED: schema reference only. Use versioned supabase/migrations and docs/SECURITY-AND-RELEASE.md.
-DO $$ BEGIN RAISE EXCEPTION 'Archived unsafe setup script. Do not run on a live project; use versioned migrations.'; END $$;
--- ============================================================
--- Dococlock redesign — run this once in the Supabase SQL editor.
--- Safe to re-run (idempotent).
--- ============================================================
+-- ============================================================================
+-- ARCHIVED LEGACY SQL — DO NOT RUN. Neutralized 2027-01-02 (PR 1 audit, finding 9).
+-- The maintained schema/security history is supabase/migrations/ in timestamp
+-- order (see supabase/migrations/README.md). This file is kept only as a
+-- table-definition reference for scripts/test-database.mjs and
+-- scripts/test-concurrent-booking.mjs, which extract the CREATE TABLE blocks
+-- below; it must never be applied to a live database.
+-- Original file also created open write/read policies and GRANT ALL on blog_posts, open read on contact_messages, and deactivated hero banners. Only table definitions remain.
+-- ============================================================================
+DO $$ BEGIN RAISE EXCEPTION 'Archived legacy SQL (MIGRATION_REDESIGN.sql). Do not run; use supabase/migrations.'; END $$;
 
--- 1. Hero banner cleanup — deactivates existing banners (does not
---    delete them) so the stale "Korea/automotive" test banner stops
---    showing on the homepage. Re-upload real banners from the Super
---    Admin > Homepage Manager screen afterwards.
-UPDATE public.hero_banners SET is_active = false;
+-- Table definitions retained for the DB tests (extracted, never run as a script):
 
--- 2. Blog posts — backs the new "Blogs" nav page.
 CREATE TABLE IF NOT EXISTS public.blog_posts (
   id             UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   title          TEXT NOT NULL,
@@ -23,17 +22,6 @@ CREATE TABLE IF NOT EXISTS public.blog_posts (
   created_at     TIMESTAMPTZ DEFAULT NOW()
 );
 
-ALTER TABLE public.blog_posts ENABLE ROW LEVEL SECURITY;
-
-DROP POLICY IF EXISTS "Open read blog_posts" ON public.blog_posts;
-CREATE POLICY "Open read blog_posts" ON public.blog_posts FOR SELECT USING (true);
-
-DROP POLICY IF EXISTS "Open write blog_posts" ON public.blog_posts;
-CREATE POLICY "Open write blog_posts" ON public.blog_posts FOR ALL WITH CHECK (true);
-
-GRANT ALL ON public.blog_posts TO anon, authenticated;
-
--- 3. Contact messages — backs the new "Contact us" page form.
 CREATE TABLE IF NOT EXISTS public.contact_messages (
   id         UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   name       TEXT NOT NULL,
@@ -41,13 +29,3 @@ CREATE TABLE IF NOT EXISTS public.contact_messages (
   message    TEXT NOT NULL,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
-
-ALTER TABLE public.contact_messages ENABLE ROW LEVEL SECURITY;
-
-DROP POLICY IF EXISTS "Open insert contact_messages" ON public.contact_messages;
-CREATE POLICY "Open insert contact_messages" ON public.contact_messages FOR INSERT WITH CHECK (true);
-
-DROP POLICY IF EXISTS "Open read contact_messages" ON public.contact_messages;
-CREATE POLICY "Open read contact_messages" ON public.contact_messages FOR SELECT USING (true);
-
-GRANT SELECT, INSERT ON public.contact_messages TO anon, authenticated;
