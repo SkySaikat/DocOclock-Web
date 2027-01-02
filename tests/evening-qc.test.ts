@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {chamberSlots,slotHasPassed,validPatientPhone} from '../utils/booking';
+import {chamberSlots,sessionBookingCapacity,slotHasPassed,validPatientPhone,walkInHours} from '../utils/booking';
 import {appointmentsForSession} from '../utils/appointments';
 import {groupMedicineAlerts} from '../utils/medicineGroups';
 import type {PracticeChamber} from '../storage';
@@ -11,6 +11,15 @@ describe('evening QC regressions',()=>{
   expect(slots.filter(s=>s.elapsed).map(s=>s.serial)).toEqual([1,2]);expect(slots.find(s=>!s.elapsed)?.time).toBe('17:30');
   expect(chamberSlots(chamber,'2026-12-15',Date.parse('2026-12-15T22:00:00+06:00')).every(s=>s.elapsed)).toBe(true);
   expect(slotHasPassed('2026-12-16','17:00',Date.parse('2026-12-15T22:00:00+06:00'))).toBe(false);
+ });
+ it('treats overnight sessions as bookable past midnight',()=>{
+  const chamber={dailyBookingLimit:10,consultationDurationMinutes:60,schedule:[{day:2,startTime:'20:00',endTime:'02:00',dailyLimit:10}]} as PracticeChamber;
+  const slots=chamberSlots(chamber,'2026-12-15',Date.parse('2026-12-15T12:00:00+06:00'));
+  expect(slots.map(s=>s.time)).toEqual(['20:00','21:00','22:00','23:00','00:00','01:00']);
+  expect(sessionBookingCapacity(chamber,'2026-12-15')).toBe(6);
+  expect(walkInHours(chamber,'2026-12-15',Date.parse('2026-12-15T23:00:00+06:00')).open).toBe(true);
+  expect(walkInHours(chamber,'2026-12-16',Date.parse('2026-12-16T01:00:00+06:00')).open).toBe(true);
+  expect(walkInHours(chamber,'2026-12-15',Date.parse('2026-12-15T12:00:00+06:00')).open).toBe(false);
  });
  it('validates domestic and international Bangladesh mobile formats',()=>{
   expect(validPatientPhone('01300000000')).toBe(true);expect(validPatientPhone('+880 1300-000000')).toBe(true);expect(validPatientPhone('123')).toBe(false);

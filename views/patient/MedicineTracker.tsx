@@ -1,4 +1,5 @@
-import {groupMedicineAlerts,medicineDaysLeft} from '../../utils/medicineGroups';
+import {groupMedicineAlerts,medicineDaysLeft,doseAtSlot,formatPillCount,type DoseSlot} from '../../utils/medicineGroups';
+import {formatMedicineName,instructionLabel} from '../../utils/prescriptionMedicine';
 import {clinicDate} from '../../utils/appointments';
 import React, { useState, useMemo, useEffect } from 'react';
 import { CheckCircle2, Pill, X } from 'lucide-react';
@@ -55,11 +56,14 @@ export const MedicineTracker: React.FC = () => {
       loadAlerts();
    }, [currentPatientId, refresh,today]);
 
-   const toggleAlert = (id: string) => {
+   // Per time-of-day ticking: marking morning taken leaves night pending.
+   const toggleAlert = (id: string, slot: DoseSlot) => {
       const alert=enrichedAlerts.find(a=>a.id===id);
-      for(const sourceId of alert?.sourceIds || [id])toggleMedicineAlert(sourceId,!alert?.completed);
+      const done=!!alert?.completedSlots?.[slot];
+      for(const sourceId of alert?.sourceIds || [id])toggleMedicineAlert(sourceId,!done,slot);
       setRefresh(prev => prev + 1);
    };
+   const slotDone=(med:any,slot:number)=>!!med.completedSlots?.[slot];
 
    // --- GLANCE LOGIC ---
 
@@ -74,28 +78,28 @@ export const MedicineTracker: React.FC = () => {
       if (enrichedAlerts.length === 0) return null;
 
       // 1. Try finding an untaken dose in the CURRENT slot
-      const currentSlotMeds = enrichedAlerts.filter(m => !m.completed && m.dosage.split('+')[currentTimeInfo.index] !== '0');
+      const currentSlotMeds = enrichedAlerts.filter(m => !slotDone(m,currentTimeInfo.index) && doseAtSlot(m.dosage,currentTimeInfo.index as DoseSlot) > 0);
       if (currentSlotMeds.length > 0) return currentSlotMeds[0];
 
       // 2. Otherwise find the first untaken dose in ANY slot
-      const nextAvailable = enrichedAlerts.find(m => !m.completed);
+      const nextAvailable = enrichedAlerts.find(m => [0,1,2].some(slot=>doseAtSlot(m.dosage,slot as DoseSlot)>0 && !slotDone(m,slot)));
       return nextAvailable || null;
    }, [enrichedAlerts, currentTimeInfo]);
 
    const progress = useMemo(() => {
       const slots = [0, 1, 2];
       return slots.map(idx => {
-         const medsInSlot = enrichedAlerts.filter(m => m.dosage.split('+')[idx] !== '0');
+         const medsInSlot = enrichedAlerts.filter(m => doseAtSlot(m.dosage,idx as DoseSlot) > 0);
          if (medsInSlot.length === 0) return { status: 'none' };
-         const allTaken = medsInSlot.every(m => m.completed);
+         const allTaken = medsInSlot.every(m => slotDone(m,idx));
          return { status: allTaken ? 'taken' : 'pending' };
       });
    }, [enrichedAlerts]);
 
    // "Your pills for today" slot toggle (Figma Toggle 339:16144); starts on the current slot.
    const [viewSlot, setViewSlot] = useState<number>(currentTimeInfo.index);
-   const slotMeds = enrichedAlerts.filter(m => m.dosage.split('+')[viewSlot] !== '0');
-   const pillsNow = nextDose ? Number(nextDose.dosage.split('+')[currentTimeInfo.index]) || 0 : 0;
+   const slotMeds = enrichedAlerts.filter(m => doseAtSlot(m.dosage,viewSlot as DoseSlot) > 0);
+   const pillsNow = nextDose ? doseAtSlot(nextDose.dosage,currentTimeInfo.index as DoseSlot) : 0;
 
    return (
       // Figma "Medicines" 339:16108 (Patient Dashboard). Page background + gutters come from Layout.
@@ -134,17 +138,19 @@ export const MedicineTracker: React.FC = () => {
                         <>
                            <div className="flex flex-col gap-[10px]">
                               <div className="flex items-center justify-between gap-3">
-                                 <p className="truncate text-ds-title-24 text-content-primary">{nextDose.medicineName}</p>
+                                 <p className="truncate text-ds-title-24 text-content-primary">{formatMedicineName({name:nextDose.medicineName,strength:nextDose.strength,route:nextDose.route})}</p>
                                  {nextDose.sourceIds?.length>1 && <p className="text-sm">Same instructions in {nextDose.sourceIds.length} prescriptions; shown once.</p>}
                                  <SlotIcons dosage={nextDose.dosage} active={currentTimeInfo.index} />
                               </div>
                               <p className="text-ds-paragraph text-content-secondary">
-                                 {pillsNow > 0 ? `${pillsNow} Pill${pillsNow > 1 ? 's' : ''} Now` : currentTimeInfo.label} | {currentTimeInfo.slot}
+                                 {pillsNow > 0 ? `${formatPillCount(pillsNow)} Now` : currentTimeInfo.label} | {currentTimeInfo.slot}
+                                 {(nextDose.patientName || patient?.name) ? ` | For: ${nextDose.patientName || patient?.name}` : ''}
+                                 {instructionLabel(nextDose.instruction,nextDose.beforeAfterMeal) ? ` | ${instructionLabel(nextDose.instruction,nextDose.beforeAfterMeal)}` : ''}
                               </p>
                            </div>
                            <button
                               type="button"
-                              onClick={() => toggleAlert(nextDose.id)}
+                              onClick={() => toggleAlert(nextDose.id, currentTimeInfo.index as DoseSlot)}
                               className="btn-sheen relative inline-flex h-12 w-full items-center justify-center overflow-hidden rounded-full bg-primary-500 py-2 pl-1 pr-1 font-inter text-[16px] tracking-[-0.32px] text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
                            >
                               <span className="-mr-[14px] grid size-8 place-items-center"><MaskIcon src={ICON + 'btn-tick.svg'} size={32} /></span>
@@ -188,14 +194,15 @@ export const MedicineTracker: React.FC = () => {
                   ) : (
                      <ol className="flex flex-col">
                         {slotMeds.map((med, i) => {
-                           const isCurrent = !med.completed && nextDose?.id === med.id && viewSlot === currentTimeInfo.index;
-                           const pills = Number(med.dosage.split('+')[viewSlot]) || 0;
+                           const doneHere = slotDone(med, viewSlot);
+                           const isCurrent = !doneHere && nextDose?.id === med.id && viewSlot === currentTimeInfo.index;
+                           const pills = doseAtSlot(med.dosage, viewSlot as DoseSlot);
                            return (
                               <li key={med.id} className="flex min-h-[89px] gap-2">
                                  {/* Status rail: dashed Ghost line + 24px state dot */}
                                  <div aria-hidden="true" className="flex w-8 shrink-0 flex-col items-center gap-0.5">
                                     <span className={`h-3 w-px border-l border-dashed ${i === 0 ? 'border-transparent' : 'border-ghost'}`} />
-                                    {med.completed ? (
+                                    {doneHere ? (
                                        <span className="grid size-6 place-items-center rounded-full bg-primary-400 text-white"><MaskIcon src={ICON + 'track-check.svg'} size={24} /></span>
                                     ) : (
                                        <span className={`size-6 rounded-full ${isCurrent ? 'border-2 border-primary-500' : 'border border-content-secondary'}`} />
@@ -203,12 +210,17 @@ export const MedicineTracker: React.FC = () => {
                                     <span className={`w-px flex-1 border-l border-dashed ${i === slotMeds.length - 1 ? 'border-transparent' : 'border-ghost'}`} />
                                  </div>
                                  {/* Medicine Track card */}
-                                 <div className={`mb-2 flex min-w-0 flex-1 items-center justify-between gap-3 rounded-2xl p-4 ${isCurrent ? 'bg-primary-500 text-white' : med.completed ? 'bg-surface opacity-50' : 'bg-white shadow-ds-track'}`}>
+                                 <div className={`mb-2 flex min-w-0 flex-1 items-center justify-between gap-3 rounded-2xl p-4 ${isCurrent ? 'bg-primary-500 text-white' : doneHere ? 'bg-surface opacity-50' : 'bg-white shadow-ds-track'}`}>
                                     <div className="flex min-w-0 flex-col gap-2">
-                                       <p className={`break-words text-ds-title-20 ${isCurrent ? 'text-white' : 'text-content-primary'}`}>{med.medicineName}</p>{med.sourceIds?.length>1 && <p className="text-sm">Same instructions in {med.sourceIds.length} prescriptions; shown once.</p>}
+                                       <p className={`break-words text-ds-title-20 ${isCurrent ? 'text-white' : 'text-content-primary'}`}>{formatMedicineName({name:med.medicineName,strength:med.strength,route:med.route})}</p>{med.sourceIds?.length>1 && <p className="text-sm">Same instructions in {med.sourceIds.length} prescriptions; shown once.</p>}
                                        <p className={`break-words text-ds-body ${isCurrent ? 'text-white' : 'text-content-secondary'}`}>
-                                          {pills} pill{pills === 1 ? '' : 's'} · {med.daysLeft} days left · {med.doctorName}
+                                          {formatPillCount(pills)} · {med.daysLeft} days left · {med.doctorName}
+                                          {(med.patientName || patient?.name) ? ` · For: ${med.patientName || patient?.name}` : ''}
+                                          {instructionLabel(med.instruction,med.beforeAfterMeal) ? ` · ${instructionLabel(med.instruction,med.beforeAfterMeal)}` : ''}
                                        </p>
+                                       <button type="button" aria-pressed={doneHere} onClick={() => toggleAlert(med.id, viewSlot as DoseSlot)} className={`self-start rounded-full px-3 py-1 text-ds-small ${isCurrent ? 'bg-white/20 text-white' : 'bg-primary-50 text-primary-600'}`}>
+                                          {doneHere ? 'Taken — tap to undo' : `Mark ${SLOTS[viewSlot].name.toLowerCase()} taken`}
+                                       </button>
                                     </div>
                                     <div className="flex shrink-0 items-center gap-4">
                                        <span className={`h-9 w-px ${isCurrent ? 'bg-white/60' : 'bg-ghost'}`} />
@@ -261,7 +273,7 @@ export const MedicineTracker: React.FC = () => {
                         {(['morning', 'noon', 'night'] as const).map((time) => (
                            <label key={time} className="flex min-w-0 flex-col gap-3">
                               <span className="truncate text-ds-paragraph capitalize text-content-secondary">{time}</span>
-                              <input name={time} type="number" min="0" max="5" defaultValue="0" aria-label={`${time} dosage`} className={FIELD} />
+                              <input name={time} type="number" min="0" max="5" step="0.5" defaultValue="0" aria-label={`${time} dosage`} className={FIELD} />
                            </label>
                         ))}
                      </div>
@@ -297,7 +309,7 @@ const SLOTS = [
 const SlotIcons: React.FC<{ dosage: string; active: number }> = ({ dosage, active }) => (
    <div className="flex shrink-0 items-start gap-1">
       {SLOTS.map((slot, i) => {
-         const hasDose = dosage.split('+')[i] !== '0';
+         const hasDose = doseAtSlot(dosage, i as DoseSlot) > 0;
          return (
             <span
                key={slot.name}

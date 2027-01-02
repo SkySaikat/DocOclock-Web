@@ -32,6 +32,10 @@
   to = "/app.html"
   status = 200
 [[redirects]]
+  from = "/hospitals/register"
+  to = "/app.html"
+  status = 200
+[[redirects]]
   from = "/login"
   to = "/app.html"
   status = 200

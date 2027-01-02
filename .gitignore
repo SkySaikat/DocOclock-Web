@@ -27,6 +27,15 @@ android/app/build/
 *.aab
 *.keystore
 *.jks
+# Android signing keys/config — never commit (PR1 audit finding 8).
+# NOTE: ignoring does not untrack an already-tracked file; the owner must
+# `git rm --cached` it and rotate the key (see dead-code-owner-deletions.md).
+dococlock-release
+**/dococlock-release
+upload-keystore*
+keystore.properties
+android/keystore.properties
+android/app/keystore.properties
 
 # Editor directories and files
 .vscode/*
@@ -47,7 +56,6 @@ coverage/
 *.pfx
 *.pem
 *.key
-dococlock-release
 supabase/.temp/
 .netlify/
 *.tsbuildinfo

@@ -15,6 +15,8 @@ export interface PrescriptionData {
   testsRecommended?: string;
   medicines: {
     name: string;
+    strength?: string;
+    route?: string;
     dosage: string;
     duration: string;
     instructions?: string;

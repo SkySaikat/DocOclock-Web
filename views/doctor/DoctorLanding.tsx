@@ -98,6 +98,21 @@ export const DoctorLanding: React.FC<DoctorLandingProps> = ({ onNavigate }) => {
     setIsLoading(true);
     const verified = await verifyOTP(otpCode);
     if (verified) {
+      // A previously rejected doctor re-applies on the same account: show
+      // the rejection reason and prefill what they already submitted.
+      const {data:existing} = await supabase.rpc('ensure_my_profile');
+      if (existing?.role === 'DOCTOR' && existing?.registration_status === 'rejected') {
+        setFormData(prev => ({
+          ...prev,
+          name: (existing.full_name || '').replace(/^Dr\.\s*/i, ''),
+          phone: existing.phone || prev.phone,
+          specialty: existing.specialty || prev.specialty,
+          degrees: existing.degrees || prev.degrees,
+        }));
+        setError(existing.registration_rejection_reason
+          ? `Your previous application was not approved: ${existing.registration_rejection_reason} Correct the issue below and re-apply.`
+          : 'Your previous application was not approved. Correct your details below and re-apply.');
+      }
       setStep('registration');
     } else {
       setError(otpState.error || 'Invalid or expired code.');

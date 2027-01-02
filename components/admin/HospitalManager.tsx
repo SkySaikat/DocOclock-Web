@@ -70,15 +70,17 @@ export const HospitalManager: React.FC = () => {
 
   const handleApproveRequest = async (id: string) => {
     setSaving(true);
-    await approveCustomChamber(id);
+    const result = await approveCustomChamber(id);
     setSaving(false);
+    if (!result.success) alert('Failed: ' + result.error);
   };
 
   const handleRejectRequest = async (id: string) => {
     if (!rejectNote.trim()) { alert('Please provide a rejection reason.'); return; }
     setSaving(true);
-    await rejectCustomChamber(id, rejectNote);
+    const result = await rejectCustomChamber(id, rejectNote);
     setSaving(false);
+    if (!result.success) { alert('Failed: ' + result.error); return; }
     setRejectingId(null);
     setRejectNote('');
   };

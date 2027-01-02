@@ -43,7 +43,7 @@ create or replace function public.submit_hospital_registration(
 declare request_id uuid; phone text;
 begin
   phone := regexp_replace(coalesce(p_contact_phone,''), '[^0-9]', '', 'g');
-  if phone ~ '^8801[3-9][0-9]{8}$' then phone := substring(phone from 4); end if;
+  if phone ~ '^8801[3-9][0-9]{8}$' then phone := substring(phone from 3); end if;
   if phone !~ '^01[3-9][0-9]{8}$' then raise exception 'Enter a valid Bangladesh mobile number'; end if;
   if length(trim(coalesce(p_hospital_name,''))) not between 2 and 160 then raise exception 'Hospital name is required'; end if;
   if length(trim(coalesce(p_address,''))) not between 5 and 300 then raise exception 'Hospital address is required'; end if;
@@ -80,8 +80,9 @@ begin
     raise exception 'Enter a rejection reason so the applicant can correct it';
   end if;
   if p_approve then
-    insert into public.hospitals (name, address, contact_info)
-    values (r.hospital_name, r.address, r.contact_name || ' · ' || r.contact_email || ' · ' || r.contact_phone)
+    -- contact_info is publicly readable; the applicant's private contact stays on the request.
+    insert into public.hospitals (name, address)
+    values (r.hospital_name, r.address)
     returning id into new_hospital;
   end if;
   update public.hospital_registration_requests

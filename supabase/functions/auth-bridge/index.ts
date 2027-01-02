@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.97.0';
 import bcrypt from 'https://esm.sh/bcryptjs@3.0.3';
+import { rateLimitBuckets } from './rateLimit.ts';
 
 const url = Deno.env.get('SUPABASE_URL')!;
 const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -21,9 +22,9 @@ Deno.serve(async req => {
     const input=JSON.parse(raw);
     const action=String(input.action || 'login');
     const identifier=String(input.identifier || '').trim().toLowerCase();
-    const ip=(req.headers.get('x-forwarded-for') || 'unknown').split(',')[0];
-    for (const [key,limit] of [[`ip:${ip}`,60],[`account:${identifier || `${action}:${ip}`}`,10]] as const) {
-      const {data,error}=await admin.rpc('consume_auth_attempt',{p_key:await digest(key),p_limit:limit,p_window_seconds:900});
+    const ip=(req.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim();
+    for (const bucket of rateLimitBuckets(action,identifier,ip)) {
+      const {data,error}=await admin.rpc('consume_auth_attempt',{p_key:await digest(bucket.key),p_limit:bucket.limit,p_window_seconds:bucket.windowSeconds});
       if(error || !data) return reply({error:'Too many attempts. Please wait 15 minutes before retrying.'},429);
     }
     if(action==='contact') {

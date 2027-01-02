@@ -279,37 +279,17 @@ export const useSuperAdminData = () => {
 
   const approveCustomChamber = async (requestId: string) => {
     try {
-      const req = customChamberRequests.find(r => r.id === requestId);
-      if (!req) throw new Error('Request not found');
-
-      await supabase.from('chamber_requests').update({ status: 'approved', reviewed_at: new Date().toISOString() }).eq('id', requestId);
-
-      // Create chamber for this doctor
-      await supabase.from('chambers').insert([{
-        doctor_id: req.doctor_id,
-        hospital_name: req.hospital?.name || 'Hospital',
-        address: req.hospital?.address || '',
-        consultation_fee: req.proposed_fee || 0,
-        linked_hospital_id: req.hospital_id,
-        branch_id: req.branch_id || null,
-        sector_id: req.sector_id || null,
-        request_id: requestId,
-        status: 'active',
-      }]);
-
-      // Upsert doctor_hospitals
-      await supabase.from('doctor_hospitals').upsert([{
-        doctor_id: req.doctor_id,
-        hospital_id: req.hospital_id,
-        branch_id: req.branch_id || null,
-        sector_id: req.sector_id || null,
-        is_active: true,
-      }], { onConflict: 'doctor_id,hospital_id' });
-
+      // Direct chamber_requests/chambers/doctor_hospitals writes are forbidden
+      // by RLS/grants for this role and their errors were previously ignored,
+      // so approvals silently did nothing. The RPC does the whole review
+      // atomically (request status, chamber, doctor_hospitals link, audit)
+      // and authorizes super admins via private.owns_hospital/is_admin.
+      const { error } = await supabase.rpc('review_hospital_request', { p_request: requestId, p_approve: true });
+      if (error) throw error;
       await fetchCustomChamberRequests();
       return { success: true };
     } catch (error: any) {
-      return { success: false, error: error.message };
+      return { success: false, error: error.message || 'Chamber request could not be approved. Please retry.' };
     }
   };
 
@@ -346,11 +326,12 @@ export const useSuperAdminData = () => {
 
   const rejectCustomChamber = async (requestId: string, note: string) => {
     try {
-      await supabase.from('chamber_requests').update({ status: 'rejected', note, reviewed_at: new Date().toISOString() }).eq('id', requestId);
+      const { error } = await supabase.rpc('review_hospital_request', { p_request: requestId, p_approve: false, p_note: note });
+      if (error) throw error;
       await fetchCustomChamberRequests();
       return { success: true };
     } catch (error: any) {
-      return { success: false, error: error.message };
+      return { success: false, error: error.message || 'Chamber request could not be rejected. Please retry.' };
     }
   };
 

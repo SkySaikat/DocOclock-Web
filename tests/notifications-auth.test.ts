@@ -104,14 +104,17 @@ describe('browser bcrypt password writes removed', () => {
       expect(read(file), file).not.toMatch(/bcrypt/);
     }
   });
-  it('assistant create + admin reset call the staff-account Edge Function', () => {
-    expect(read('components/doctor/AssistantManager.tsx')).toMatch(/createAssistantAccount/);
+  it('assistants are invited and admin reset calls the staff-account Edge Function', () => {
+    expect(read('components/doctor/AssistantManager.tsx')).toMatch(/inviteDoctorAssistant/);
     expect(read('hooks/useSuperAdminData.ts')).toMatch(/resetUserPasswordViaServer/);
     expect(read('utils/staffAccounts.ts')).toMatch(/functions\.invoke\('staff-account'/);
     const fn = read('supabase/functions/staff-account/index.ts');
     expect(fn).toMatch(/auth\.admin\.createUser/);
     expect(fn).toMatch(/auth\.admin\.updateUserById/);
-    expect(fn).toMatch(/assistant_account_finalize/);
+    // create_assistant is retired (410): invite flow replaced the second,
+    // password-setting staff-creation path, so its finalize RPC is gone here.
+    expect(fn).toMatch(/action === 'create_assistant'[\s\S]*410/);
+    expect(fn).not.toMatch(/assistant_account_finalize/);
     expect(fn).toMatch(/password_reset_finalize/);
   });
   it('migration revokes client password writes and direct staff inserts', () => {

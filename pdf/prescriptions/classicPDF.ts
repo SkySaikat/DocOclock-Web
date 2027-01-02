@@ -1,5 +1,6 @@
 import jsPDF from 'jspdf';
 import { PrescriptionData } from './types';
+import { formatMedicineName } from '../../utils/prescriptionMedicine';
 
 /**
  * CLASSIC PRESCRIPTION PDF
@@ -140,7 +141,7 @@ export function generateClassicPDF(data: PrescriptionData): jsPDF {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10);
     doc.setTextColor(15, 23, 42);
-    doc.text(med.name, rxOffset + 7, y + 4);
+    doc.text(formatMedicineName(med), rxOffset + 7, y + 4);
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
