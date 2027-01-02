@@ -157,7 +157,8 @@ grant execute on function public.register_walk_in(uuid,uuid,text,text,int,text,i
 
 -- Assign a walk-in to an open reserved slot, persistently and audited. The
 -- patient joins the queue tail (reserved capacity is not queue priority) and
--- one held capacity place is consumed.
+-- uses up one held place; the booking limit counts that, so the day's held
+-- total is not lowered here as well.
 create or replace function public.assign_reserved_slot(p_id uuid,p_name text,p_phone text) returns jsonb language plpgsql security definer set search_path='' as $$
 declare a public.appointments;
 begin
@@ -185,8 +186,6 @@ begin
    booking_source='walk_in', status='waiting', arrival_time=now(),
    queue_position=(select coalesce(max(queue_position),0)+1 from public.appointments where hospital_id=a.hospital_id and appointment_date=a.appointment_date)
  where id=a.id returning * into a;
- update public.queue_sessions set reserved_slots_count=greatest(0,coalesce(reserved_slots_count,0)-1)
-  where doctor_id=a.doctor_id and hospital_id=a.hospital_id and session_date=a.appointment_date;
  insert into public.audit_logs(table_name,record_id,action,changed_by,new_data)
   values('appointments',a.id::text,'reserved_slot_assigned',private.profile_id()::text,jsonb_build_object('serial',a.serial_number));
  return to_jsonb(a);

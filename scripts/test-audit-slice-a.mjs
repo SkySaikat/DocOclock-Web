@@ -201,19 +201,35 @@ export async function testAuditSliceA(db, asRole) {
   const availability = (await scalar('select public.booking_availability($1,$2) a', [chamber, tomorrow])).a;
   assert.equal(availability.count, 2, 'availability counts the walk-in, so the app shows the day as full');
   assert.deepEqual([...availability.takenSerials].sort(), [1, 2]);
-  // Held places: a walk-in sitting in one uses that hold up instead of being counted twice.
-  await asRole('postgres');
-  const heldChamber = id(40);
-  await db.query("insert into public.chambers(id,doctor_id,hospital_name,address,consultation_fee,daily_booking_limit,status) values($1,$2,'Slice A Held','QA',500,4,'active')", [heldChamber, doctor]);
-  await db.query('insert into public.schedules(chamber_id,day_of_week,start_time,end_time,max_patients) values($1,$2,$3,$4,4)', [heldChamber, String(dowTomorrow), '09:00', '12:00']);
-  await db.query('insert into public.queue_sessions(doctor_id,hospital_id,session_date,reserved_slots_count) values($1,$2,$3,2)', [doctor, heldChamber, tomorrow]);
-  await db.query(
-    "insert into public.appointments(patient_id,patient_name,patient_phone,doctor_id,doctor_name,hospital_id,hospital_name,fee,appointment_date,appointment_time,status,serial_number,booking_slot_number) values('walk-in-held','Fictional Held','01300000120',$1,'Fictional Slice A',$2,'Slice A Held',500,$3,'Walk-in','waiting',1,1)",
-    [doctor, heldChamber, tomorrow]);
-  const heldOnline = [await book(patient, heldChamber, tomorrow, id(41), 'Held One'), await book(other, heldChamber, tomorrow, id(42), 'Held Two')];
-  assert.deepEqual(heldOnline.map(a => a.booking_slot_number), [3, 4], 'limit 4, 2 held, 1 walk-in in a held place: 2 online places');
-  await asRole('authenticated', third);
-  await assert.rejects(db.query('select public.book_appointment($1,$2,$3)', [heldChamber, tomorrow, id(43)]), /Booking limit reached/, 'the last held place stays held');
+  // Held places are the day's total for walk-in/phone patients: each one uses a
+  // hold up, wherever they sit, and online patients never take a hold still open.
+  const heldPatients = [patient, other, third];
+  const heldDay = async (n, held, steps) => {
+    await asRole('postgres');
+    const c = id(n);
+    await db.query("insert into public.chambers(id,doctor_id,hospital_name,address,consultation_fee,daily_booking_limit,status) values($1,$2,'Slice A Held','QA',500,5,'active')", [c, doctor]);
+    await db.query('insert into public.schedules(chamber_id,day_of_week,start_time,end_time,max_patients) values($1,$2,$3,$4,5)', [c, String(dowTomorrow), '09:00', '12:00']);
+    let seq = 0;
+    const row = async (slot, reserved) => { await asRole('postgres'); return (await scalar(
+      `insert into public.appointments(patient_id,patient_name,patient_phone,doctor_id,doctor_name,hospital_id,hospital_name,fee,appointment_date,appointment_time,status,serial_number,booking_slot_number,is_reserved)
+       values($1,'Fictional Held',$2,$3,'Fictional Slice A',$4,'Slice A Held',500,$5,'Walk-in','waiting',$6,$6,$7) returning id`,
+      [reserved ? 'RESERVED' : `walk-in-held-${n}-${slot}`, `0130000${n}${slot}0`, doctor, c, tomorrow, slot, reserved])).id; };
+    const online = async () => { const k = seq++; return book(heldPatients[k % 3], c, tomorrow, id(n * 100 + k), `Held ${n} ${k}`); };
+    const hold = async () => { await asRole('postgres'); await db.query('insert into public.queue_sessions(doctor_id,hospital_id,session_date,reserved_slots_count) values($1,$2,$3,$4)', [doctor, c, tomorrow, held]); };
+    await steps({ row, online, hold });
+    let accepted = 0;
+    for (;;) { try { await online(); accepted++; } catch (error) { assert.match(error.message, /Booking limit reached/); break; } }
+    return accepted;
+  };
+  assert.equal(await heldDay(51, 2, async d => { await d.hold(); }), 3, 'open holds stay held');
+  assert.equal(await heldDay(52, 2, async d => { await d.hold(); await d.row(1); await d.row(2); }), 3, 'walk-ins in held places are not counted twice');
+  assert.equal(await heldDay(53, 2, async d => { await d.online(); await d.online(); await d.hold(); await d.row(3); }), 1, 'a walk-in above the held slots still uses a hold');
+  assert.equal(await heldDay(54, 2, async d => {
+    await d.hold();
+    const placeholder = await d.row(1, true);
+    await asRole('authenticated', doctor);
+    await db.query("select public.assign_reserved_slot($1,'Fictional Assigned','01300000121')", [placeholder]);
+  }), 3, 'assigning one held place does not release the other');
   // Post-cancel ETA: serials keep growing, ETA must follow patients ahead.
   const eta1 = await book(patient, etaChamber, tomorrow, id(34), 'ETA One');
   const eta2 = await book(other, etaChamber, tomorrow, id(35), 'ETA Two');

@@ -286,11 +286,11 @@ begin
  reserved=coalesce(reserved,0); cap=least(c.daily_booking_limit,sch.max_patients);
  duration=coalesce(nullif(c.consultation_duration_minutes,0),15);
  if c.consultation_duration_minutes>0 then cap=least(cap,floor(extract(epoch from (session_end-session_start))/60/duration)::int); end if;
- -- A walk-in or phone patient sitting in a held place uses that hold up; do not count both.
- select greatest(reserved-count(*),0) into held from public.appointments where doctor_id=d.id and hospital_id=c.id and appointment_date=p_date and booking_source<>'online' and booking_slot_number<=reserved and status not in ('cancelled','expired','no_show') and not is_reserved;
+ -- Held places are the day's total for walk-in and phone patients; each one uses a hold up, whatever their slot.
+ select greatest(reserved-count(*),0) into held from public.appointments where doctor_id=d.id and hospital_id=c.id and appointment_date=p_date and booking_source<>'online' and status not in ('cancelled','expired','no_show') and not is_reserved;
  if (select count(*) from public.appointments where doctor_id=d.id and hospital_id=c.id and appointment_date=p_date and status not in ('cancelled','expired','no_show') and not is_reserved)>=cap-held then raise exception 'Booking limit reached'; end if;
  select greatest(coalesce(max(serial_number),0)+1,reserved+1) into serial from public.appointments where doctor_id=d.id and hospital_id=c.id and appointment_date=p_date;
- select n into slot from generate_series(reserved+1,cap) n where not exists(select 1 from public.appointments where hospital_id=c.id and appointment_date=p_date and booking_slot_number=n and status not in ('cancelled','expired','no_show')) order by n limit 1;
+ select n into slot from generate_series(1,cap) n where not exists(select 1 from public.appointments where hospital_id=c.id and appointment_date=p_date and booking_slot_number=n and status not in ('cancelled','expired','no_show')) order by n<=reserved,n limit 1;
  if slot is null then raise exception 'Booking limit reached'; end if;
  -- ETA from active patients ahead in service order. Completed/cancelled
  -- patients and late (deprioritised) patients do not delay a new on-time
