@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { isAuthRejection } from '../utils/authSession';
-import { rateLimitBuckets } from '../supabase/functions/auth-bridge/rateLimit';
+import { loginIdentifier, rateLimitBuckets } from '../supabase/functions/auth-bridge/rateLimit';
 import { appointmentStart, generateGoogleCalendarLink } from '../utils/calendar';
 import { chamberSlots, sessionBookingCapacity, walkInHours } from '../utils/booking';
 import type { PracticeChamber } from '../storage';
@@ -101,12 +101,31 @@ describe('finding 10: only server auth rejection logs out', () => {
 });
 
 describe('finding 14: rate limit by account+IP, raised shared-IP cap', () => {
-  it('login tight limit is account+IP, never account alone', () => {
+  it('login tight limit is account+IP; the account-wide cap is higher and checked last', () => {
     const buckets = rateLimitBuckets('login', 'bmdc-123', '203.0.113.9');
     expect(buckets).toContainEqual({ key: 'account-ip:bmdc-123:203.0.113.9', limit: 10, windowSeconds: 900 });
-    expect(buckets.some(b => b.key.startsWith('account:'))).toBe(false);
+    expect(buckets[buckets.length - 1]).toEqual({ key: 'account:login:bmdc-123', limit: 100, windowSeconds: 900 });
     // A different source IP gets its own budget for the same doctor.
     expect(rateLimitBuckets('login', 'bmdc-123', '198.51.100.2')[0].key).not.toBe(buckets[0].key);
+  });
+  it('guessing one account from many IPs is capped, and one IP cannot lock the doctor out', () => {
+    const used = new Map<string, number>();
+    // Same stop-at-first-refusal loop as auth-bridge.
+    const attempt = (ip: string) => rateLimitBuckets('login', 'a-1', ip).every(b => {
+      used.set(b.key, (used.get(b.key) ?? 0) + 1);
+      return used.get(b.key)! <= b.limit;
+    });
+    for (let i = 0; i < 500; i++) attempt('198.51.100.1');
+    expect(attempt('203.0.113.9')).toBe(true);
+    let allowed = 0;
+    for (let i = 0; i < 5000; i++) if (attempt(`10.0.${i >> 8}.${i & 255}`)) allowed++;
+    expect(allowed).toBeLessThan(100);
+  });
+  it('wildcard spellings of a BMDC number are one account; emails are untouched', () => {
+    for (const raw of ['A-1', ' a-1% ', 'a-1%%', 'a_-1*', 'a\\-1', 'a-1 %'])
+      expect(loginIdentifier('login', 'DOCTOR', raw)).toBe('a-1');
+    expect(loginIdentifier('login', 'PATIENT', 'Jo_Doe@x.test')).toBe('jo_doe@x.test');
+    expect(loginIdentifier('recovery', 'DOCTOR', 'jo_doe@x.test')).toBe('jo_doe@x.test');
   });
   it('shared clinic IP cap is raised above 60 and actions do not share it', () => {
     const ipBucket = (a: string) => rateLimitBuckets(a, 'x@y.z', '203.0.113.9').find(b => b.key.startsWith('ip:'))!;

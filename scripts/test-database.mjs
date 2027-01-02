@@ -86,12 +86,18 @@ await db.query("update public.appointments set status='completed' where id=$1",[
 await asRole('authenticated',doctor);
 assert.equal((await db.query('select status from public.appointments where id=$1',[second.id])).rows[0].status,'waiting');
 // Prescription writes must be atomic and readable only by the correct patient/doctor.
-const rx={id:'QA-PRESCRIPTION-001',appointmentId:rebook.id,diagnosis:'QA fixture',medicines:[{name:'QA medicine',dosage:'QA only',durationDays:2,beforeAfterMeal:'after',startDate:date}]};
+const rx={id:'QA-PRESCRIPTION-001',appointmentId:rebook.id,diagnosis:'QA fixture',medicines:[{name:'QA medicine',dosage:'QA only',durationDays:2,beforeAfterMeal:'after',startDate:date,strength:'665mg',route:'Tablet',instruction:'Empty stomach'},{name:'QA older client',dosage:'1+0+0',durationDays:2,beforeAfterMeal:'before',startDate:date}]};
 await assert.rejects(db.query('select public.save_prescription($1)',[{...rx,medicines:[...rx.medicines,{name:'',durationDays:0}]}]),/Invalid prescription medicine/);
 assert.equal((await db.query('select id from public.prescriptions')).rows.length,0,'invalid medicine must roll back the entire prescription');
 await db.query('select public.save_prescription($1)',[rx]);
 await db.query('select public.save_prescription($1)',[rx]);
 assert.equal((await db.query('select id from public.prescriptions')).rows.length,1);
+await assert.rejects(db.query('select public.save_prescription($1)',[{...rx,id:'QA-PRESCRIPTION-LONG',medicines:[{...rx.medicines[0],instruction:'x'.repeat(201)}]}]),/Invalid prescription medicine/);
+await asRole('authenticated',patient);
+assert.deepEqual((await db.query('select name,strength,route,instruction,before_after_meal from public.prescription_medicines order by name')).rows,[
+ {name:'QA medicine',strength:'665mg',route:'Tablet',instruction:'Empty stomach',before_after_meal:'after'},
+ {name:'QA older client',strength:null,route:null,instruction:null,before_after_meal:'before'}],'the patient reads back exactly what the doctor chose');
+await asRole('authenticated',doctor);
 await db.query('select public.set_appointment_payment($1,true)',[rebook.id]);
 assert.equal((await db.query('select payment_status from public.appointments where id=$1',[rebook.id])).rows[0].payment_status,'paid');
 await asRole('authenticated',other);

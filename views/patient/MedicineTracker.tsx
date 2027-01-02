@@ -12,8 +12,9 @@ import { MedicineAlert } from '../../types';
 export const MedicineTracker: React.FC = () => {
    const [refresh, setRefresh] = useState(0);
    const [today,setToday]=useState(clinicDate());
+   const [hour,setHour]=useState(()=>new Date().getHours());
    const [loadError,setLoadError]=useState(false);
-   useEffect(()=>{const refresh=()=>setToday(clinicDate());const timer=setInterval(refresh,30000);window.addEventListener('focus',refresh);return ()=>{clearInterval(timer);window.removeEventListener('focus',refresh);};},[]);
+   useEffect(()=>{const refresh=()=>{setToday(clinicDate());setHour(new Date().getHours());};const timer=setInterval(refresh,30000);window.addEventListener('focus',refresh);return ()=>{clearInterval(timer);window.removeEventListener('focus',refresh);};},[]);
    const patient = PatientStorage.get();
    const currentPatientId = patient?.id;
 
@@ -68,23 +69,13 @@ export const MedicineTracker: React.FC = () => {
    // --- GLANCE LOGIC ---
 
    const currentTimeInfo = useMemo(() => {
-      const hour = new Date().getHours();
-      if (hour >= 4 && hour < 12) return { slot: 'Morning', index: 0, label: 'After Breakfast' };
-      if (hour >= 12 && hour < 17) return { slot: 'Noon', index: 1, label: 'After Lunch' };
-      return { slot: 'Night', index: 2, label: 'Before Bed' };
-   }, []);
+      if (hour >= 4 && hour < 12) return { slot: 'Morning', index: 0 };
+      if (hour >= 12 && hour < 17) return { slot: 'Noon', index: 1 };
+      return { slot: 'Night', index: 2 };
+   }, [hour]);
 
-   const nextDose = useMemo(() => {
-      if (enrichedAlerts.length === 0) return null;
-
-      // 1. Try finding an untaken dose in the CURRENT slot
-      const currentSlotMeds = enrichedAlerts.filter(m => !slotDone(m,currentTimeInfo.index) && doseAtSlot(m.dosage,currentTimeInfo.index as DoseSlot) > 0);
-      if (currentSlotMeds.length > 0) return currentSlotMeds[0];
-
-      // 2. Otherwise find the first untaken dose in ANY slot
-      const nextAvailable = enrichedAlerts.find(m => [0,1,2].some(slot=>doseAtSlot(m.dosage,slot as DoseSlot)>0 && !slotDone(m,slot)));
-      return nextAvailable || null;
-   }, [enrichedAlerts, currentTimeInfo]);
+   // Only doses due in the current slot: offering another slot's dose as "now" risks a double dose.
+   const nextDose = useMemo(() => enrichedAlerts.find(m => !slotDone(m,currentTimeInfo.index) && doseAtSlot(m.dosage,currentTimeInfo.index as DoseSlot) > 0) || null, [enrichedAlerts, currentTimeInfo]);
 
    const progress = useMemo(() => {
       const slots = [0, 1, 2];
@@ -143,7 +134,7 @@ export const MedicineTracker: React.FC = () => {
                                  <SlotIcons dosage={nextDose.dosage} active={currentTimeInfo.index} />
                               </div>
                               <p className="text-ds-paragraph text-content-secondary">
-                                 {pillsNow > 0 ? `${formatPillCount(pillsNow)} Now` : currentTimeInfo.label} | {currentTimeInfo.slot}
+                                 {formatPillCount(pillsNow)} Now | {currentTimeInfo.slot}
                                  {(nextDose.patientName || patient?.name) ? ` | For: ${nextDose.patientName || patient?.name}` : ''}
                                  {instructionLabel(nextDose.instruction,nextDose.beforeAfterMeal) ? ` | ${instructionLabel(nextDose.instruction,nextDose.beforeAfterMeal)}` : ''}
                               </p>

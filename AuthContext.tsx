@@ -44,7 +44,11 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({children}) 
     if(epoch!==sessionEpoch.current) return null;
     if(error) { if(isAuthRejection(error)) { clearCachedProfiles(); setUser(null); setProfile(null); return null; } throw transientError(); }
     if(!data) { clearCachedProfiles(); setUser(null); setProfile(null); return null; }
-    if(data.registration_status!=='approved') { await supabase.auth.signOut(); throw rejectionError(registrationStatusMessage(data.registration_status,data.registration_rejection_reason)); }
+    if(data.registration_status!=='approved') {
+      // A rejected doctor keeps the verified session, without a profile, so they can correct and resubmit.
+      if(!(data.role===UserRole.DOCTOR && data.registration_status==='rejected')) await supabase.auth.signOut();
+      throw rejectionError(registrationStatusMessage(data.registration_status,data.registration_rejection_reason));
+    }
     const safe={...data,name:data.full_name,imageUrl:data.image_url,image:data.image_url};
     clearCachedProfiles();
     const role=safe.role as UserRole;
@@ -100,7 +104,8 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({children}) 
       if(!verified || verified.email?.toLowerCase()!==data.email?.trim().toLowerCase()) throw new Error('Verify your email before registering.');
       if(data.password.length<12) throw new Error('Use a password with at least 12 characters.');
       const {error:passwordError}=await supabase.auth.updateUser({password:data.password});
-      if(passwordError) throw passwordError;
+      // Re-applying, or retrying after a validation error, may reuse the password already set.
+      if(passwordError && passwordError.code!=='same_password') throw passwordError;
       const {password:_,...details}=data;
       const {error}=await supabase.rpc('complete_registration',{p_data:details,p_role:role});
       if(error) throw new Error(error.message || 'Registration could not be completed. Check your details and try again.');

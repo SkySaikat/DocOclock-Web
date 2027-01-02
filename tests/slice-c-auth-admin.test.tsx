@@ -6,12 +6,13 @@ import { render, act, renderHook } from '@testing-library/react';
 const mocks = vi.hoisted(() => ({
   getUser: vi.fn(),
   rpc: vi.fn(),
+  updateUser: vi.fn(),
   signOut: vi.fn(async () => ({ error: null })),
   onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
 }));
 vi.mock('../supabase', () => ({
   supabase: {
-    auth: { getUser: mocks.getUser, signOut: mocks.signOut, onAuthStateChange: mocks.onAuthStateChange },
+    auth: { getUser: mocks.getUser, signOut: mocks.signOut, updateUser: mocks.updateUser, onAuthStateChange: mocks.onAuthStateChange },
     rpc: mocks.rpc,
     from: () => {
       const chain: any = {};
@@ -59,6 +60,33 @@ describe('finding 10: transient refresh failure keeps the doctor signed in', () 
     mocks.getUser.mockResolvedValue({ data: { user: null }, error: { status: 401, message: 'Invalid JWT' } });
     await act(async () => { await probe.refreshProfile(); });
     expect(view.getByText('signed-out')).toBeTruthy();
+    view.unmount();
+  });
+});
+
+describe('rejected doctor re-applies', () => {
+  const email = 'qa-doctor@example.test';
+  it('keeps the verified session without a profile, then resubmits with the same password', async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: { id: 'doc-1', email } }, error: null });
+    mocks.rpc.mockResolvedValue({ data: { ...doctorProfile, registration_status: 'rejected' }, error: null });
+    const view = render(<AuthProvider><Probe /></AuthProvider>);
+    await act(async () => {});
+    expect(view.getByText('signed-out')).toBeTruthy();
+    expect(mocks.signOut).not.toHaveBeenCalled();
+
+    mocks.updateUser.mockResolvedValue({ error: { code: 'same_password', message: 'New password should be different' } });
+    let outcome: any;
+    await act(async () => { outcome = await probe.signup({ email, password: 'fictional-pass-1', name: 'QA' }, 'DOCTOR'); });
+    expect(mocks.rpc).toHaveBeenCalledWith('complete_registration', { p_data: { email, name: 'QA' }, p_role: 'DOCTOR' });
+    expect(outcome).toEqual({ success: true, error: 'PENDING_APPROVAL' });
+    view.unmount();
+  });
+  it.each([['DOCTOR', 'pending'], ['DOCTOR', 'suspended'], ['ASSISTANT', 'rejected']])('%s %s is still signed out', async (role, registration_status) => {
+    mocks.getUser.mockResolvedValue({ data: { user: { id: 'doc-1', email } }, error: null });
+    mocks.rpc.mockResolvedValue({ data: { ...doctorProfile, role, registration_status }, error: null });
+    const view = render(<AuthProvider><Probe /></AuthProvider>);
+    await act(async () => {});
+    expect(mocks.signOut).toHaveBeenCalled();
     view.unmount();
   });
 });

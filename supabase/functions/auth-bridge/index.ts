@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.97.0';
 import bcrypt from 'https://esm.sh/bcryptjs@3.0.3';
-import { rateLimitBuckets } from './rateLimit.ts';
+import { loginIdentifier, rateLimitBuckets } from './rateLimit.ts';
 
 const url = Deno.env.get('SUPABASE_URL')!;
 const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -21,7 +21,7 @@ Deno.serve(async req => {
     if (raw.length>16000) return reply({error:'Request too large'},413);
     const input=JSON.parse(raw);
     const action=String(input.action || 'login');
-    const identifier=String(input.identifier || '').trim().toLowerCase();
+    const identifier=loginIdentifier(action,String(input.role || ''),String(input.identifier || ''));
     const ip=(req.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim();
     for (const bucket of rateLimitBuckets(action,identifier,ip)) {
       const {data,error}=await admin.rpc('consume_auth_attempt',{p_key:await digest(bucket.key),p_limit:bucket.limit,p_window_seconds:bucket.windowSeconds});
@@ -68,7 +68,7 @@ Deno.serve(async req => {
     if(!identifier || identifier.length>254 || password.length<1 || password.length>200 || !['PATIENT','DOCTOR','ASSISTANT','SUPER_ADMIN','HOSPITAL_ADMIN','BRANCH_MANAGER'].includes(role)) throw deny();
     const column=role==='DOCTOR'?'bmdc_number':role==='ASSISTANT'?'phone':'email';
     let lookup=admin.from('profiles').select('id,email,role,registration_status,password,auth_user_id,full_name');
-    lookup=column==='bmdc_number'?lookup.ilike(column,identifier.replace(/[%_]/g,'')):lookup.eq(column,identifier);
+    lookup=column==='bmdc_number'?lookup.ilike(column,identifier):lookup.eq(column,identifier);
     const {data:profile,error:profileError}=await lookup.maybeSingle();
     if(profileError || !profile || profile.role!==role) throw deny();
     if(profile.registration_status!=='approved') {

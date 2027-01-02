@@ -181,7 +181,7 @@ export async function testAuditSliceA(db, asRole) {
   assert.equal((await scalar('select status from public.chambers where doctor_id=$1', [first.profile.id])).status, 'pending');
   assert.equal((await scalar("select count(*)::int n from public.schedules s join public.chambers c on c.id=s.chamber_id where c.doctor_id=$1 and s.start_time='20:00' and s.end_time='02:00'", [first.profile.id])).n, 2, 'overnight schedule accepted');
 
-  // --- 13. Online capacity counts online only; ETA from patients ahead. ---
+  // --- 13. The daily limit covers walk-ins too; ETA from patients ahead. ---
   await db.query("insert into public.chambers(id,doctor_id,hospital_name,address,consultation_fee,daily_booking_limit,consultation_duration_minutes,status) values($1,$2,'Slice A Capacity','QA',500,2,30,'active'),($3,$2,'Slice A ETA','QA',500,2,30,'active')", [chamber, doctor, etaChamber]);
   await db.query('insert into public.schedules(chamber_id,day_of_week,start_time,end_time,max_patients) values($1,$2,$3,$4,2),($5,$2,$3,$4,2)', [chamber, String(dowTomorrow), '17:00', '18:00', etaChamber]);
   // A walk-in already holds slot 1 / serial 1 tomorrow.
@@ -194,15 +194,12 @@ export async function testAuditSliceA(db, asRole) {
       [chamberId, date, req, family, family ? '01300000107' : null])).a;
   };
   const online1 = await book(patient, chamber, tomorrow, id(31));
-  assert.equal(online1.booking_slot_number, 1, 'walk-in slot does not consume an online place');
+  assert.equal(online1.booking_slot_number, 2, 'the walk-in keeps its place');
   assert.equal(online1.appointment_time, '17:30', 'ETA counts the walk-in ahead in the queue');
-  const online2 = await book(other, chamber, tomorrow, id(32));
-  assert.equal(online2.booking_slot_number, 2);
-  assert.equal(online2.appointment_time, '18:00', 'ETA clamps at closing, never past it');
   await asRole('authenticated', third);
-  await assert.rejects(db.query('select public.book_appointment($1,$2,$3)', [chamber, tomorrow, id(33)]), /Booking limit reached/, 'online cap is 2 online bookings');
+  await assert.rejects(db.query('select public.book_appointment($1,$2,$3)', [chamber, tomorrow, id(33)]), /Booking limit reached/, 'one walk-in plus one online booking fills a limit of 2');
   const availability = (await scalar('select public.booking_availability($1,$2) a', [chamber, tomorrow])).a;
-  assert.equal(availability.count, 2, 'availability counts online only');
+  assert.equal(availability.count, 2, 'availability counts the walk-in, so the app shows the day as full');
   assert.deepEqual([...availability.takenSerials].sort(), [1, 2]);
   // Post-cancel ETA: serials keep growing, ETA must follow patients ahead.
   const eta1 = await book(patient, etaChamber, tomorrow, id(34), 'ETA One');
@@ -269,5 +266,5 @@ export async function testAuditSliceA(db, asRole) {
   assert.equal((await scalar('select serial_fee_status from public.appointments where id=$1', [pendingAppt])).serial_fee_status, 'paid');
   assert.equal((await scalar("select count(*)::int n from public.serial_fee_ledger where appointment_id=$1 and event like 'duplicate_payment_credit%'", [pendingAppt])).n, 1);
 
-  console.log('PASS: slice A audit — view write denial, hospital creation/contact isolation, admin-ops wrong-user refusal, rejected-doctor reapply with freed BMDC, online-only capacity + ahead-based ETA, overnight booking/walk-in/expiry, and stored-then-credited gateway receipts.');
+  console.log('PASS: slice A audit — view write denial, hospital creation/contact isolation, admin-ops wrong-user refusal, rejected-doctor reapply with freed BMDC, total daily capacity + ahead-based ETA, overnight booking/walk-in/expiry, and stored-then-credited gateway receipts.');
 }

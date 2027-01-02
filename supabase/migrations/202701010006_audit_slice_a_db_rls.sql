@@ -246,25 +246,14 @@ revoke all on function public.complete_registration(jsonb,text) from public,anon
 grant execute on function public.complete_registration(jsonb,text) to authenticated;
 
 -- ===========================================================================
--- 13 + overnight. Online capacity counts online bookings only: walk-ins and
--- phone bookings join the same fair queue but must not consume (or be
--- double-counted against) online places, in either the capacity count or
--- slot occupancy. The displayed ETA is derived from active patients ahead
--- in service order (on-time waiting + consulting; late patients are served
--- after on-time arrivals, payment holds are not confirmed), never from the
--- never-reused serial number, so cancellations cannot push the ETA past
+-- 13 + overnight. The daily limit covers everyone: online, walk-in and phone
+-- patients plus held places. The displayed ETA is derived from active patients
+-- ahead in service order (on-time waiting + consulting; late patients are
+-- served after on-time arrivals, payment holds are not confirmed), never from
+-- the never-reused serial number, so cancellations cannot push the ETA past
 -- closing. Overnight sessions (end <= start) end the next day, including a
 -- session that started yesterday and is still running after midnight.
 -- ===========================================================================
--- The occupied-slot unique index also counted walk-ins against online
--- places. Slot uniqueness now applies within online bookings only; walk-in
--- registration still checks occupancy under the doctor/day lock.
-drop index if exists public.appointments_occupied_booking_slot;
-create unique index appointments_occupied_online_booking_slot
- on public.appointments(hospital_id,appointment_date,booking_slot_number)
- where booking_source='online' and booking_slot_number is not null
-   and status not in ('cancelled','expired','no_show');
-
 create or replace function private.allocate_booking(p_chamber_id uuid,p_date date,p_request_id uuid,p_family_name text default null,p_complaint text default null,p_visit_type text default null,p_preferred_serial int default null) returns jsonb language plpgsql security definer set search_path='' as $$
 declare p public.profiles; c public.chambers; d public.profiles; sch public.schedules; a public.appointments;
  reserved int; cap int; serial int; slot int; duration int; slot_time text;
@@ -297,9 +286,9 @@ begin
  reserved=coalesce(reserved,0); cap=least(c.daily_booking_limit,sch.max_patients);
  duration=coalesce(nullif(c.consultation_duration_minutes,0),15);
  if c.consultation_duration_minutes>0 then cap=least(cap,floor(extract(epoch from (session_end-session_start))/60/duration)::int); end if;
- if (select count(*) from public.appointments where doctor_id=d.id and hospital_id=c.id and appointment_date=p_date and booking_source='online' and status not in ('cancelled','expired','no_show') and not is_reserved)>=cap-reserved then raise exception 'Booking limit reached'; end if;
+ if (select count(*) from public.appointments where doctor_id=d.id and hospital_id=c.id and appointment_date=p_date and status not in ('cancelled','expired','no_show') and not is_reserved)>=cap-reserved then raise exception 'Booking limit reached'; end if;
  select greatest(coalesce(max(serial_number),0)+1,reserved+1) into serial from public.appointments where doctor_id=d.id and hospital_id=c.id and appointment_date=p_date;
- select n into slot from generate_series(reserved+1,cap) n where not exists(select 1 from public.appointments where hospital_id=c.id and appointment_date=p_date and booking_source='online' and booking_slot_number=n and status not in ('cancelled','expired','no_show')) order by n limit 1;
+ select n into slot from generate_series(reserved+1,cap) n where not exists(select 1 from public.appointments where hospital_id=c.id and appointment_date=p_date and booking_slot_number=n and status not in ('cancelled','expired','no_show')) order by n limit 1;
  if slot is null then raise exception 'Booking limit reached'; end if;
  -- ETA from active patients ahead in service order. Completed/cancelled
  -- patients and late (deprioritised) patients do not delay a new on-time
@@ -316,12 +305,11 @@ begin
 end $$;
 revoke all on function private.allocate_booking(uuid,date,uuid,text,text,text,integer) from public,anon,authenticated;
 
--- Availability mirrors online capacity: walk-in/phone places are not
--- reported as taken online serials.
+-- Availability counts the same places as the booking limit above.
 create or replace function public.booking_availability(p_chamber_id uuid,p_date date) returns jsonb language sql stable security definer set search_path='' as $$
  select jsonb_build_object('closed',exists(select 1 from public.closed_chamber_sessions where chamber_id=p_chamber_id and session_date=p_date),
   'takenSerials',coalesce(jsonb_agg(booking_slot_number) filter(where booking_slot_number is not null),'[]'::jsonb),'count',count(*))
- from public.appointments where hospital_id=p_chamber_id and appointment_date=p_date and booking_source='online'
+ from public.appointments where hospital_id=p_chamber_id and appointment_date=p_date
   and status not in ('cancelled','expired','no_show')
   and (status in ('consulting','completed') or (expires_at>now() and (serial_fee_status<>'pending' or checkout_expires_at>now())))
 $$;

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { formatMedicineName, instructionLabel } from '../../utils/prescriptionMedicine';
 import { Search, FileText, Calendar, User, Clock, ChevronRight, CheckCircle2, ShieldAlert } from 'lucide-react';
 import { supabase } from '../../supabase';
 import { getLocalISODate } from '../../utils/date';
@@ -172,10 +173,10 @@ export const AdminPrescriptionViewer: React.FC<AdminPrescriptionViewerProps> = (
                   <tbody className="divide-y divide-ink-100">
                     {selectedRx.medicines.map((med: any) => (
                       <tr key={med.id} className="hover:bg-ink-50/50">
-                        <td className="px-4 py-3 font-black text-ink-800">{med.name}</td>
+                        <td className="px-4 py-3 font-black text-ink-800">{formatMedicineName(med)}</td>
                         <td className="px-4 py-3 font-bold text-medical-600">{med.dosage}</td>
                         <td className="px-4 py-3 font-bold text-ink-600">{med.duration_days} Days</td>
-                        <td className="px-4 py-3 text-xs font-bold text-ink-500 capitalize">{med.before_after_meal} Meal</td>
+                        <td className="px-4 py-3 text-xs font-bold text-ink-500">{instructionLabel(med.instruction, med.before_after_meal)}</td>
                       </tr>
                     ))}
                   </tbody>
