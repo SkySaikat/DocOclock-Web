@@ -208,9 +208,7 @@ export const useHospitalAdminData = () => {
   const createBranch = async (name: string, address: string, contactInfo?: string) => {
     if (!hospital?.id) return { success: false, error: 'No hospital' };
     try {
-      const { error } = await supabase.from('hospital_branches').insert([{
-        hospital_id: hospital.id, name, address, contact_info: contactInfo || ''
-      }]);
+      const { error } = await supabase.rpc('create_hospital_branch',{p_hospital:hospital.id,p_name:name,p_address:address,p_contact:contactInfo || null});
       if (error) throw error;
       await fetchDashboardData();
       return { success: true };
@@ -219,10 +217,39 @@ export const useHospitalAdminData = () => {
     }
   };
 
-  const assignBranchManager = async (branchId: string, email: string, fullName: string, password: string) => {
+  const assignBranchManager = async (branchId: string, email: string, fullName: string) => {
     try {
       if(!hospital?.id)throw new Error('Hospital unavailable');
-      await createHospitalAccount({hospitalId:hospital.id,role:'BRANCH_MANAGER',branchId,email,name:fullName,password});
+      await createHospitalAccount({hospitalId:hospital.id,role:'BRANCH_MANAGER',branchId,email,name:fullName});
+      await fetchDashboardData();
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  };
+
+  const updateBranch = async (branchId: string, name: string, address: string, contactInfo?: string) => {
+    if (!hospital?.id) return { success: false, error: 'No hospital' };
+    try {
+      const { error } = await supabase.rpc('hospital_branch_update', {
+        p_hospital: hospital.id, p_branch: branchId, p_name: name,
+        p_address: address, p_contact_info: contactInfo || '',
+      });
+      if (error) throw error;
+      await fetchDashboardData();
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  };
+
+  const deleteBranch = async (branchId: string) => {
+    if (!hospital?.id) return { success: false, error: 'No hospital' };
+    try {
+      const { error } = await supabase.rpc('hospital_branch_delete', {
+        p_hospital: hospital.id, p_branch: branchId,
+      });
+      if (error) throw error;
       await fetchDashboardData();
       return { success: true };
     } catch (error: any) {
@@ -238,6 +265,35 @@ export const useHospitalAdminData = () => {
       const { error } = await supabase.from('hospital_sectors').insert([{
         hospital_id: hospital.id, branch_id: branchId || null, name
       }]);
+      if (error) throw error;
+      await fetchDashboardData();
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  };
+
+  const updateSector = async (sectorId: string, name: string, branchId?: string) => {
+    if (!hospital?.id) return { success: false, error: 'No hospital' };
+    try {
+      const { error } = await supabase.rpc('hospital_sector_update', {
+        p_hospital: hospital.id, p_sector: sectorId, p_name: name,
+        p_branch: branchId || null,
+      });
+      if (error) throw error;
+      await fetchDashboardData();
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  };
+
+  const deleteSector = async (sectorId: string) => {
+    if (!hospital?.id) return { success: false, error: 'No hospital' };
+    try {
+      const { error } = await supabase.rpc('hospital_sector_delete', {
+        p_hospital: hospital.id, p_sector: sectorId,
+      });
       if (error) throw error;
       await fetchDashboardData();
       return { success: true };
@@ -291,8 +347,12 @@ export const useHospitalAdminData = () => {
     searchDoctors,
     addDoctorToRoster,
     createBranch,
+    updateBranch,
+    deleteBranch,
     assignBranchManager,
     createSector,
+    updateSector,
+    deleteSector,
     approveRequest,
     rejectRequest,
     refreshData: fetchDashboardData,

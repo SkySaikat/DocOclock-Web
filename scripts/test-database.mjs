@@ -1,4 +1,6 @@
 import {testHospitalAccounts} from './test-hospital-accounts.mjs';
+import {testProvisioningRegistration} from './test-provisioning-registration.mjs';
+import {testAuditSliceA} from './test-audit-slice-a.mjs';
 import {testUpdatedModel} from './test-updated-model.mjs';
 import {PGlite} from '@electric-sql/pglite';
 import {readFile,readdir} from 'node:fs/promises';
@@ -67,6 +69,11 @@ const availability=(await db.query('select public.booking_availability($1,$2) as
 assert.deepEqual(availability.takenSerials.sort(),[1,2]);
 assert.equal(availability.count,2);
 await asRole('authenticated',doctor);
+// Queue fairness: a non-head patient cannot be started directly (RPC or table update);
+// the audited explicit-priority path (reason + audit + notify) must be used first.
+await assert.rejects(db.query("select public.transition_appointment($1,'consulting')",[rebook.id]),/not at the head of the queue/);
+await assert.rejects(db.query("update public.appointments set status='consulting' where id=$1",[rebook.id]),/not at the head of the queue/);
+await db.query("select public.prioritize_appointment($1,$2,'Explicit priority test')",[rebook.id,second.id]);
 await db.query("update public.appointments set status='consulting' where id=$1",[rebook.id]);
 await assert.rejects(db.query("update public.appointments set status='consulting' where id=$1",[second.id]),/unique constraint/);
 await db.query('select public.complete_without_prescription($1,true)',[rebook.id]);
@@ -129,7 +136,7 @@ await asRole('authenticated',patient);
 for(let i=1;i<=4;i++) {
  const id=`30000000-0000-0000-0000-${String(i).padStart(12,'0')}`;
  const a=(await db.query("select public.book_appointment($1,$2,$3,'QA Capacity',null,null,1,'01300000001') as a",[tiny,date,id])).rows[0].a;
- assert.equal(a.booking_slot_number,1);assert.equal(a.serial_number,i);assert.equal(a.appointment_time,`17:${String((i-1)*15).padStart(2,'0')}`);
+ assert.equal(a.booking_slot_number,1);assert.equal(a.serial_number,i);assert.equal(a.appointment_time,'17:00','ETA follows patients ahead (none after cancellation), not the growing serial');
  await db.query('select public.cancel_appointment($1)',[a.id]);
  const free=(await db.query('select public.booking_availability($1,$2) as a',[tiny,date])).rows[0].a;
  assert.equal(free.count,0);assert.deepEqual(free.takenSerials,[]);
@@ -150,7 +157,7 @@ assert.equal(autoSecond.booking_slot_number,2,'a client cannot choose an earlier
 await assert.rejects(db.query('select public.reschedule_appointment($1,$2,$3,99)',[autoFirst.id,date,'40000000-0000-0000-0000-000000000099']),/different date/);
 await db.query('select public.cancel_appointment($1)',[autoFirst.id]);
 const autoThird=(await db.query("select public.book_appointment($1,$2,$3,'QC auto third',null,null,1,'01300000001') a",[elapsedChamber,date,'40000000-0000-0000-0000-000000000098'])).rows[0].a;
-assert.equal(autoThird.serial_number,3);assert.equal(autoThird.booking_slot_number,1);assert.equal(autoThird.appointment_time,'00:02','reused capacity never jumps ahead of an earlier booking');
+assert.equal(autoThird.serial_number,3);assert.equal(autoThird.booking_slot_number,1);assert.equal(autoThird.appointment_time,'00:01','ETA follows the one active patient ahead after cancellation');
 const walkRequest='40000000-0000-0000-0000-000000000003';
 const walk=()=>db.query("select public.register_walk_in($1,$2,'QA Walk In','01300000000',30,'Other',null) as a",[chamber,walkRequest]);
 await assert.rejects(walk(),/Not authorized/);
@@ -164,6 +171,25 @@ await db.query("select public.transition_appointment($1,'consulting')",[walkin.i
 await db.query('select public.save_prescription($1)',[{id:'QA-WALKIN-RX',appointmentId:walkin.id,completeAppointment:true,diagnosis:'QA fixture only',medicines:[{name:'QA fixture',dosage:'1+0+0',durationDays:1,beforeAfterMeal:'after',startDate:today}]}]);
 assert.equal((await db.query('select status from public.appointments where id=$1',[walkin.id])).rows[0].status,'completed','prescription and completion must commit together');
 assert.equal((await db.query('select status from public.appointments where id=$1',[walkin.id])).rows[0].status,'completed');
+// Walk-in duplicate check and reserved-slot assignment persist server-side.
+const dupWalk=await db.query("select public.register_walk_in($1,gen_random_uuid(),'QA Duplicate','01300000009',30,'Other',null) as a",[chamber]);
+await assert.rejects(db.query("select public.register_walk_in($1,gen_random_uuid(),'QA Duplicate','+8801300000009',30,'Other',null)",[chamber]),/already has an active booking/);
+const familyWalk=await db.query("select public.register_walk_in($1,gen_random_uuid(),'QA Family Member','01300000009',28,'Female',null) as a",[chamber]);
+assert.ok(familyWalk.rows[0].a.id,'same phone, different patient name is allowed');
+await db.exec('reset role');
+const reservedSlot=(await db.query(`insert into public.appointments(patient_id,patient_name,patient_phone,doctor_id,doctor_name,hospital_id,hospital_name,chamber_name,chamber_location,fee,appointment_date,appointment_time,status,serial_number,is_reserved,is_visible_to_patient) values('RESERVED','Reserved Slot','N/A',$1,'QA Doctor',$2,'QA Chamber','QA Chamber','Test',500,$3,'Reserved','waiting',900,true,true) returning id`,[doctor,chamber,today])).rows[0];
+await asRole('authenticated',doctor);
+const assigned=(await db.query("select public.assign_reserved_slot($1,'QA Assigned','01300000010') as a",[reservedSlot.id])).rows[0].a;
+assert.equal(assigned.patient_name,'QA Assigned');assert.equal(assigned.is_reserved,false);assert.equal(assigned.status,'waiting');
+assert.ok(assigned.queue_position>familyWalk.rows[0].a.queue_position,'assigned patient joins the queue tail');
+await assert.rejects(db.query("select public.assign_reserved_slot($1,'QA Again','01300000011')",[reservedSlot.id]),/no longer open/);
+// Walk-in capacity respects the schedule cap, not only the chamber daily limit.
+await db.exec('reset role');
+await db.query('update public.schedules set max_patients=1 where chamber_id=$1',[chamber]);
+await asRole('authenticated',doctor);
+await assert.rejects(db.query("select public.register_walk_in($1,gen_random_uuid(),'QA Over Capacity','01300000012',30,'Other',null)",[chamber]),/daily capacity/);
+await db.exec('reset role');
+await db.query('update public.schedules set max_patients=30 where chamber_id=$1',[chamber]);
 await asRole('authenticated',other);
 const movedWithSlot=(await db.query('select public.reschedule_appointment($1,$2,$3,2) as a',[moved.id,date,'40000000-0000-0000-0000-000000000004'])).rows[0].a;
 assert.equal(movedWithSlot.booking_slot_number,2);
@@ -205,7 +231,11 @@ await asRole('authenticated',patient);
 await assert.rejects(book('50000000-0000-0000-0000-000000000001','QA Demo Guard'),/Doctor unavailable/);
 await db.exec('reset role');
 console.log('PASS: sample listing exclusion, direct booking rejection, and no self-publishing privilege.');
-await testUpdatedModel(db,asRole,{patient,other,doctor,chamber,assistant,today,date,later});
+// Two days out, so "early cancellation" stays outside the 2-hour window even late at night.
+const dayAfter=(await db.query(`select ($1::date+1)::text as date`,[later])).rows[0].date;
+await testUpdatedModel(db,asRole,{patient,other,doctor,chamber,assistant,today,date:later,later:dayAfter});
 await testHospitalAccounts(db,asRole);
+await testProvisioningRegistration(db,asRole);
+await testAuditSliceA(db,asRole);
 await db.close();
 console.log('PASS: anonymous isolation, private profiles, role escalation denial, cross-patient isolation, queue redaction, idempotency, duplicates, serial allocation, cancellation notifications, consultation transitions prescription atomicity/isolation, paid-status authorization, reschedule rollback, and rate-limit boundaries/privileges.');

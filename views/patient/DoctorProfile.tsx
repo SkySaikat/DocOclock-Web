@@ -1,7 +1,7 @@
 import {SerialFeeQuote,SerialCheckoutButton,FeeQuote} from '../../components/patient/SerialFeeQuote';
 import {PatientLanguageToggle} from '../../components/ui/PatientLanguageToggle';
 import {usePatientLanguage} from '../../hooks/usePatientLanguage';
-import {validPatientPhone} from '../../utils/booking';
+import {validPatientPhone,feeQuoteChanged} from '../../utils/booking';
 import {BookingDatePicker} from '../../components/ui/BookingDatePicker';
 import {slotHasPassed,sessionBookingCapacity} from '../../utils/booking';
 import { consultationMinutes, doctorDisplayName, queueEstimate } from '../../utils/appointments';
@@ -9,7 +9,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Doctor, Chamber, UserRole, Relationship, Appointment } from '../../types';
 import { Button } from '../../components/ui/Button';
 import { MapPin, Clock, Calendar, CalendarDays, ArrowLeft, ArrowRight, Star, GraduationCap, AlertCircle, CheckCircle, X, ChevronRight, Briefcase, Award, Users, Send, Loader2, ShieldCheck, Zap } from 'lucide-react';
-import { fetchAppointments, getCurrentSession, fetchQueueSnapshot, fetchQueueSession, bookAppointment, fetchDoctorReviews, submitDoctorReview, createNotification } from '../../storage';
+import { fetchAppointments, getCurrentSession, fetchQueueSnapshot, fetchQueueSession, bookAppointment, fetchSerialFeeQuote, fetchDoctorReviews, submitDoctorReview } from '../../storage';
 import { ChamberCard } from '../../components/ui/ChamberCard';
 import { validateBooking } from '../../utils/bookingUtils';
 import { getLocalISODate, displayDate, getWeekdayNumber } from '../../utils/date';
@@ -98,6 +98,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
   const [isAddingNew, setIsAddingNew] = useState(false);
   const {t}=usePatientLanguage();
   const [feeQuote,setFeeQuote]=useState<FeeQuote|null>(null);
+  const [quoteChangedNotice,setQuoteChangedNotice]=useState(false);
   const [newPatientData, setNewPatientData] = useState({ name: '', phone:'', gender: 'Male' as const, relationship: 'Other' as Relationship });
 
   const bookingRequestId = useRef(crypto.randomUUID());
@@ -123,6 +124,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
   const [chiefComplaint, setChiefComplaint] = useState('');
   const [visitType, setVisitType] = useState('new_patient');
   const [bookedCount,setBookedCount]=useState(0);
+  useEffect(()=>setQuoteChangedNotice(false),[selectedChamber?.id,visitType]);
 
   useEffect(()=>{if(userRole!==UserRole.PATIENT)return;const p=new URLSearchParams(window.location.search);if(isBookingModalOpen){p.set('book','1');p.set('date',selectedDate);}else{p.delete('book');p.delete('date');}window.history.replaceState({},'',window.location.pathname+(p.size?'?'+p.toString():''));},[isBookingModalOpen,selectedDate,userRole]);
   useEffect(()=>{const restore=()=>setIsBookingModalOpen(new URLSearchParams(window.location.search).get('book')==='1');window.addEventListener('popstate',restore);return ()=>window.removeEventListener('popstate',restore);},[]);
@@ -213,6 +215,19 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
     setBookingError(null);
 
     try {
+      // Revalidate the reviewed price: never silently switch free -> paid (or
+      // any amount) between review and confirm. Show the new quote and stop;
+      // the patient must explicitly confirm again at the updated price.
+      if (!feeQuote) { setBookingError('Pricing is still loading. Please wait and confirm again.'); return; }
+      const freshQuote = await fetchSerialFeeQuote(selectedChamber.id, visitType);
+      if (feeQuoteChanged(feeQuote, freshQuote)) {
+        setFeeQuote(freshQuote);
+        setQuoteChangedNotice(true);
+        setBookingError(t('The price changed since you reviewed it. Please check the updated price below and confirm again.','আপনি দেখার পর মূল্য পরিবর্তন হয়েছে। নিচের হালনাগাদ মূল্য দেখে আবার নিশ্চিত করুন।'));
+        return;
+      }
+      setQuoteChangedNotice(false);
+
       const validation = await validateBooking({
         doctorId: doctor.id,
         chamberId: selectedChamber.id,
@@ -781,7 +796,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                         <div className="border-t border-medical-200 pt-3.5 flex justify-between items-center"><span className="text-[13px] font-semibold text-[#171717]">Fee payable at the chamber</span><span className="text-xl font-bold text-medical-500">৳ {(selectedChamber as any).feeNormal}</span></div>
                       </div>
 
-                      <SerialFeeQuote chamberId={selectedChamber.id} visitType={visitType} onChange={setFeeQuote} />
+                      <SerialFeeQuote chamberId={selectedChamber.id} visitType={visitType} onChange={setFeeQuote} overrideQuote={quoteChangedNotice?feeQuote:null} />
                       {bookingError && (
                         <div className="p-4 bg-rose-50 rounded-[12px] border border-rose-100 text-rose-600 flex items-center gap-3 animate-shake">
                           <AlertCircle size={20} className="shrink-0" />
@@ -806,7 +821,7 @@ export const DoctorProfile: React.FC<DoctorProfileProps> = ({ doctor: initialDoc
                     className="bg-medical-500 hover:bg-medical-600 flex-1 min-w-0 flex items-center justify-center gap-2 rounded-full h-12 text-[15px] text-white font-medium transition-all active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     {bookingStep === 4 && isBooking && <Loader2 size={16} className="animate-spin" />}
-                    {bookingStep===4?(isBooking?t('Finalizing…','নিশ্চিত হচ্ছে…'):feeQuote?.method==='pending'?t('Continue to payment','পেমেন্টে যান'):t('Confirm','নিশ্চিত করুন')):t('Continue','পরবর্তী')}
+                    {bookingStep===4?(isBooking?t('Finalizing…','নিশ্চিত হচ্ছে…'):quoteChangedNotice?t('Confirm with updated price','হালনাগাদ মূল্যে নিশ্চিত করুন'):feeQuote?.method==='pending'?t('Continue to payment','পেমেন্টে যান'):t('Confirm','নিশ্চিত করুন')):t('Continue','পরবর্তী')}
                     {bookingStep < 4 && <ChevronRight size={16} className="transition-transform group-hover:translate-x-0.5" />}
                   </button>
                 </div>

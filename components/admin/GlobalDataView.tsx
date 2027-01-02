@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Search, MapPin, Phone, Building, User, ShieldAlert } from 'lucide-react';
 import { supabase } from '../../supabase';
-import { AdminPrescriptionViewer } from './AdminPrescriptionViewer';
+import { PrescriptionMetadata } from './PrescriptionMetadata';
 import { AdminProfileModal } from './AdminProfileModal';
 
 type TabType = 'DOCTORS' | 'PATIENTS' | 'HOSPITALS' | 'PRESCRIPTIONS';
@@ -108,9 +108,7 @@ export const GlobalDataView: React.FC = () => {
         )}
 
         {activeTab === 'PRESCRIPTIONS' ? (
-          <div className="-mx-6 -mb-6">
-             <AdminPrescriptionViewer />
-          </div>
+          <PrescriptionMetadata />
         ) : (
           <div className="space-y-3">
             {activeTab === 'HOSPITALS' ? (

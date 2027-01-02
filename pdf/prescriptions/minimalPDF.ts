@@ -1,5 +1,6 @@
 import jsPDF from 'jspdf';
 import { PrescriptionData } from './types';
+import { formatMedicineName } from '../../utils/prescriptionMedicine';
 
 /**
  * MINIMAL PRESCRIPTION PDF
@@ -175,7 +176,7 @@ export function generateMinimalPDF(data: PrescriptionData): jsPDF {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
     doc.setTextColor(15, 23, 42);
-    doc.text(med.name, rightX + 7, rightY + 3);
+    doc.text(formatMedicineName(med), rightX + 7, rightY + 3);
 
     // Dosage chip
     doc.setFillColor(241, 245, 249);

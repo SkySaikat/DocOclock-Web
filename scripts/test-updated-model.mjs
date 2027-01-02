@@ -23,7 +23,12 @@ export async function testUpdatedModel(db,asRole,{patient,other,doctor,chamber,a
  const walk=(await db.query("select public.register_walk_in($1,$2,'Arrived walk-in','01300000002',29,'Other',null) a",[chamber,randomUUID()])).rows[0].a;
  assert.ok(walk.queue_position>first.queue_position,'walk-in must join behind booked patients');
  const originalSerial=walk.serial_number;
+ const mark=(id,status)=>db.query('select public.transition_appointment($1,$2)',[id,status]);
+ await mark(first.id,'late');
+ await assert.rejects(mark(first.id,'consulting'),/not at the head of the queue/,'late patient cannot jump on-time patients');
+ await mark(first.id,'waiting');await mark(walk.id,'late');
  await db.query('select public.prioritize_appointment($1,$2,$3)',[walk.id,first.id,'Explicit urgent priority test']);
+ assert.equal(await scalar('select status from public.appointments where id=$1',[walk.id]),'waiting','priority clears late');
  assert.ok(await scalar('select queue_position<$2 from public.appointments where id=$1',[walk.id,first.queue_position]));
  assert.equal(await scalar('select serial_number from public.appointments where id=$1',[walk.id]),originalSerial);
  await asRole('authenticated',patient);
@@ -80,6 +85,9 @@ export async function testUpdatedModel(db,asRole,{patient,other,doctor,chamber,a
  await asRole('postgres');
  assert.equal(await scalar('select count(*)::int from private.gateway_receipts where appointment_id=$1',[paid.id]),1);
  assert.equal(await scalar("select count(*)::int from public.notifications where metadata->>'appointment_id'=$1 and type='payment_confirmed'",[paid.id]),1);
+ await asRole('authenticated',doctor);
+ await assert.rejects(db.query("select public.transition_appointment($1,'consulting')",[paid.id]),/not at the head of the queue/);
+ await db.query("select public.prioritize_appointment($1,$2,'Explicit priority test')",[paid.id,free[3].id]);
  for(const a of [...free.slice(0,3),paid])await finish(a);
  await asRole('postgres');
  assert.equal(await scalar("select count(*)::int from public.assistant_earnings where funding='promotion'"),2,'promo cap enforced');
@@ -122,6 +130,13 @@ export async function testUpdatedModel(db,asRole,{patient,other,doctor,chamber,a
  // Reused verified mobile does not grant a fresh free allowance.
  await db.query("update auth.users set phone='8801300000001' where id=$1",[other]);
  await asRole('authenticated',other);await assert.rejects(db.query('select public.serial_fee_quote($1)',[chamber]),/already linked/);
+ // Changing the verified mobile re-links the same booking account:
+ // allowance/credits are preserved, paid booking is not blocked.
+ await asRole('postgres');await db.query("update auth.users set phone='8801300000099',phone_confirmed_at=now() where id=$1",[patient]);
+ await asRole('authenticated',patient);wallet=await scalar('select public.serial_wallet()');
+ assert.equal(wallet.verified,true);assert.equal(wallet.freeRemaining,0,'phone change must not reset the free allowance');
+ await asRole('postgres');assert.equal(await scalar('select mobile from private.booking_accounts where profile_id=$1',[patient]),'8801300000099');
+ assert.equal(await scalar('select free_used from private.booking_accounts where profile_id=$1',[patient]),5);
  console.log('PASS: verified-mobile free five, family retry identity, reschedule transfer, sixth-booking payment hold, server-only/idempotent settlement, promo cap, assistant ledger isolation, credits, no-show, late payment/cancel, report exemption and closed-session guard.');
  await asRole('postgres');
  const admin='10000000-0000-0000-0000-000000000777';

@@ -1,6 +1,6 @@
 import {PilotReport} from '../../components/admin/PilotReport';
 import React, { useState } from 'react';
-import { LayoutDashboard, Database, Pill, Settings, Building, Image, Palette, UserCheck } from 'lucide-react';
+import { LayoutDashboard, Database, Pill, Settings, Building, Image, Palette, UserCheck, Scale, ScrollText } from 'lucide-react';
 import { useAuth } from '../../AuthContext';
 import { useSuperAdminData } from '../../hooks/useSuperAdminData';
 import { AdminLayout, AdminNavItem } from '../../components/layout/AdminLayout';
@@ -10,10 +10,14 @@ import { ApprovalQueue } from '../../components/admin/ApprovalQueue';
 import { GlobalDataView } from '../../components/admin/GlobalDataView';
 import { MedicineManager } from '../../components/admin/MedicineManager';
 import { HospitalManager } from '../../components/admin/HospitalManager';
+import { HospitalRegistrationQueue } from '../../components/admin/HospitalRegistrationQueue';
+import { PricingSettings } from '../../components/admin/PricingSettings';
 import { HomepageManager } from '../../components/admin/HomepageManager';
 import { BrandingSettings } from './BrandingSettings';
+import { AdminOperations } from '../../components/admin/AdminOperations';
+import { AuditLogViewer } from '../../components/admin/AuditLogViewer';
 
-type TabType = 'OVERVIEW' | 'APPROVALS' | 'DATABASE' | 'HOSPITALS' | 'MEDICINES' | 'SETTINGS' | 'HOMEPAGE' | 'BRANDING';
+type TabType = 'OVERVIEW' | 'APPROVALS' | 'OPERATIONS' | 'AUDIT' | 'DATABASE' | 'HOSPITALS' | 'MEDICINES' | 'SETTINGS' | 'HOMEPAGE' | 'BRANDING';
 
 export const SuperAdminDashboard: React.FC<{ onNavigate: (path: string) => void; onBrowsePublicSite?: () => void }> = ({ onNavigate, onBrowsePublicSite }) => {
   const { profile, logout } = useAuth();
@@ -38,6 +42,8 @@ export const SuperAdminDashboard: React.FC<{ onNavigate: (path: string) => void;
     { id: 'OVERVIEW', label: 'Overview', icon: LayoutDashboard },
     { id: 'APPROVALS', label: 'Approvals', icon: UserCheck, badge: pendingDoctors.length },
     { id: 'HOSPITALS', label: 'Hospitals', icon: Building },
+    { id: 'OPERATIONS', label: 'Operations', icon: Scale },
+    { id: 'AUDIT', label: 'Audit Log', icon: ScrollText },
     { id: 'DATABASE', label: 'Database', icon: Database },
     { id: 'MEDICINES', label: 'Medicines', icon: Pill },
     { id: 'HOMEPAGE', label: 'Homepage', icon: Image },
@@ -63,7 +69,15 @@ export const SuperAdminDashboard: React.FC<{ onNavigate: (path: string) => void;
         )}
 
         {activeTab === 'APPROVALS' && (
-          <ApprovalQueue pendingDoctors={pendingDoctors} onApprove={approveDoctor} onReject={rejectDoctor} />
+          <div className="space-y-8"><ApprovalQueue pendingDoctors={pendingDoctors} onApprove={approveDoctor} onReject={rejectDoctor} /><HospitalRegistrationQueue /></div>
+        )}
+
+        {activeTab === 'OPERATIONS' && (
+          <AdminOperations />
+        )}
+
+        {activeTab === 'AUDIT' && (
+          <AuditLogViewer />
         )}
 
         {activeTab === 'DATABASE' && (
@@ -91,7 +105,7 @@ export const SuperAdminDashboard: React.FC<{ onNavigate: (path: string) => void;
           <BrandingSettings />
         )}
 
-        {activeTab === 'SETTINGS' && (
+        {activeTab === 'SETTINGS' && (<><PricingSettings />
           <div className="bg-white rounded-ds-lg p-8 shadow-ds-soft animate-in fade-in slide-in-from-bottom-4 duration-500">
             <div className="flex items-center gap-4 mb-8">
               <div className="w-12 h-12 bg-ink-100 rounded-2xl flex items-center justify-center text-ink-600">
@@ -133,7 +147,7 @@ export const SuperAdminDashboard: React.FC<{ onNavigate: (path: string) => void;
                 </button>
               </div>
             </div>
-          </div>
+          </div></>
         )}
       </div>
     </AdminLayout>

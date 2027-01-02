@@ -12,3 +12,6 @@ verify_jwt = false
 
 [functions.hospital-account]
 verify_jwt = true
+
+[functions.staff-account]
+verify_jwt = true

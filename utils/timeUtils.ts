@@ -13,7 +13,8 @@ export const calculateEstimatedTime = (
 
         // 2. Parse into a Date object (using today as reference)
         const [time, modifier] = startTimePart.split(' ');
-        let [hours, minutes] = time.split(':').map(Number);
+        let [hours] = time.split(':').map(Number);
+        const minutes = Number(time.split(':')[1]);
 
         if (modifier === 'PM' && hours < 12) hours += 12;
         if (modifier === 'AM' && hours === 12) hours = 0;

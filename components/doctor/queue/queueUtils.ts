@@ -61,7 +61,7 @@ export const toneOf = (status: AppointmentStatus): CardTone => (status === 'late
 export const statusLabelOf = (status: AppointmentStatus): string =>
   ({ waiting: 'Waiting', consulting: 'In consultation', completed: 'Completed', cancelled: 'Cancelled', late: 'Late', expired: 'Expired', no_show: 'No-show' } as Record<AppointmentStatus, string>)[status];
 
-/** A reserved slot that has not been assigned to a patient yet (real or virtual). */
+/** A reserved slot that has not been assigned to a patient yet. */
 export const isOpenReservedSlot = (a: Appointment): boolean => !!a.isReserved && a.patientId === 'RESERVED';
 
 /**
@@ -93,6 +93,7 @@ export function buildStatusOptions(app: Appointment): { options: StatusOption[];
         value: 'late',
         options: [
           { id: 'consulting', title: 'In consultation', description: 'Start the consultation now' },
+          { id: 'arrived', title: 'Arrived', description: 'Patient has arrived; rejoin the on-time queue' },
           { id: 'late', title: 'Late', description: "Patient hasn't arrived" },
           { id: 'cancelled', title: 'Cancelled', description: 'Cancel this booking' },
           { id: 'no_show', title: 'No-show', description: 'Patient missed the visit; the fee or free booking is consumed' },

@@ -1,0 +1,8 @@
+dist
+node_modules
+android
+public
+package-lock.json
+# Legacy tree not yet formatted (267 files differ at adoption, 1 Jan 2027).
+# format:check covers the files listed in package.json; widen that list as
+# directories are formatted, never by reformatting the whole repo in one PR.

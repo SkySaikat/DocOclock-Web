@@ -34,7 +34,7 @@ All brand colors are admin-configurable from Super Admin → Branding, not hardc
 - `tailwind.config.js`'s existing `medical`/`brand`/`navy`/`surface`/`container` keys (and new `primary`/`secondary` aliases for new code) resolve through `rgb(var(--x) / <alpha-value>)` instead of literal hex — this is why ~55 pre-existing files needed zero changes to become themeable; only the two config files did.
 - `utils/colorScale.ts`'s `generateColorScale(hex)` derives a full 50-900 scale from one hex (white/black RGB mixing), so an admin only ever picks 3 colors.
 - `ThemeProvider` applies the cached (or default) theme synchronously before paint via `document.documentElement.style.setProperty(...)`, then background-refreshes from the `theme_settings` table (public read).
-- Writes go through the `update-theme` Edge Function (service-role key) — `theme_settings` has **no** client write policy at all, by design (see `MIGRATION_THEME_SETTINGS.sql`).
+- Writes go through the `update-theme` Edge Function (service-role key) — `theme_settings` has **no** client write policy at all, by design (public-read policy in `supabase/migrations/202612140001_security_and_booking.sql`; the table definition is retained only as reference in the neutralized legacy `MIGRATION_THEME_SETTINGS.sql`).
 - A handful of files that pass colors directly into `recharts` props as literal hex strings (not Tailwind classes) — e.g. `views/doctor/Analytics.tsx` — read `useTheme().colors` at render time instead, since Tailwind classes can't reach those.
 
 ### Super Admin / Hospital Admin Analytics
@@ -73,7 +73,7 @@ Runs separately as `server/emailServer.cjs` (Express, port 3001). Uses configure
 **Important, pre-existing limitation this doesn't fully solve:** this server is a plain local Node process, reachable only at `http://localhost:3001` — meaning `/api/send-doctor-status` only ever works when a Super Admin's own browser and this server run on the same machine (e.g. local dev). It is not reachable by anyone once the SPA is deployed (Netlify). Wiring approval emails through a real Edge Function (like OTP now is) is a good follow-up, not done in this pass.
 
 ### Database Schema
-`supabase/migrations/` in timestamp order is the maintained schema/security history. `SETUP_DOCOCLOCK.sql` and old root migration files are historical bootstrap material, with unsafe legacy policies and demo credentials; never reapply them to a live database. Table FK order matters: `profiles → hospitals → chambers → schedules → appointments → prescriptions → …`. The `verify_email_otp` RPC function is defined here.
+`supabase/migrations/` in timestamp order is the maintained schema/security history — all schema, policy and RPC changes go there (see `supabase/migrations/README.md`). Root-level `SETUP_DOCOCLOCK.sql`, `MIGRATION_*.sql` and `ADD_ASSISTANT_ROLE.sql` are neutralized legacy files: they raise immediately if run and retain only the `CREATE TABLE` definitions that `scripts/test-database.mjs` / `scripts/test-concurrent-booking.mjs` extract. Never run them, and never restore their former open policies, blanket grants or seeded accounts. Table FK order matters: `profiles → hospitals → chambers → schedules → appointments → prescriptions → …`.
 
 ### Mobile
 Capacitor wraps the production build for Android. Avoid `window.alert` and browser-only APIs.
@@ -93,5 +93,5 @@ Capacitor wraps the production build for Android. Avoid `window.alert` and brows
 | `components/layout/AdminLayout.tsx` | Shared chrome for all four admin-tier roles |
 | `contexts/ThemeContext.tsx` | Live, admin-configurable brand colors |
 | `utils/colorScale.ts` | Generates a 50-900 color scale from one hex |
-| `SETUP_DOCOCLOCK.sql` | Full database schema + seed data |
-| `MIGRATION_THEME_SETTINGS.sql`, `MIGRATION_EMAIL_OTP_HARDENING.sql`, `MIGRATION_ILLUSTRATIONS_BUCKET.sql` | Incremental migrations for this pass — run once each in the Supabase SQL editor |
+| `supabase/migrations/` | Maintained schema/security history — the only place schema changes go |
+| `SETUP_DOCOCLOCK.sql`, `MIGRATION_*.sql`, `ADD_ASSISTANT_ROLE.sql` | Neutralized legacy SQL (raise if run); table definitions retained only for DB-test extraction — never apply |

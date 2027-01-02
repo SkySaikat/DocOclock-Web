@@ -44,6 +44,7 @@ const AboutUsPage = lazy(() => import('./views/marketing/AboutUsPage').then(m =>
 const ContactUsPage = lazy(() => import('./views/marketing/ContactUsPage').then(m => ({ default: m.ContactUsPage })));
 const BlogsPage = lazy(() => import('./views/marketing/BlogsPage').then(m => ({ default: m.BlogsPage })));
 const HospitalsPage = lazy(() => import('./views/marketing/HospitalsPage').then(m => ({ default: m.HospitalsPage })));
+const HospitalRegistration = lazy(() => import('./views/marketing/HospitalRegistration').then(m => ({ default: m.HospitalRegistration })));
 const LabDiagnosticsPage = lazy(() => import('./views/marketing/LabDiagnosticsPage').then(m => ({ default: m.LabDiagnosticsPage })));
 
 // Admin Views
@@ -54,6 +55,7 @@ const BranchManagerDashboard = lazy(() => import('./views/branch-manager/BranchM
 import { UserRole, Doctor, Patient } from './types';
 
 import { PatientStorage, DoctorStorage } from './storage';
+import { leavingPrescriptionPage } from './utils/prescriptionMedicine';
 
 import { useAuth } from './AuthContext';
 import { useToast } from './components/ToastProvider';
@@ -95,7 +97,9 @@ const App: React.FC = () => {
       setSelectedDoctor(null);
       setActiveAppointmentId(new URLSearchParams(window.location.search).get('appointment'));
       const path = normalizePath(window.location.pathname);
-      setCurrentPath(!path || path === '/index.html' ? '/' : path);
+      const nextPath = !path || path === '/index.html' ? '/' : path;
+      // Leaving the prescription page unsaved drops the bound patient (finding 5).
+      setCurrentPath(prev => { if (leavingPrescriptionPage(prev, nextPath)) setActiveRxPatient(null); return nextPath; });
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -131,6 +135,7 @@ const App: React.FC = () => {
   }, [profile, authRole, authLoading]);
 
   const navigate = (path: string, appointmentId?: string, category: string = 'All') => {
+    if (leavingPrescriptionPage(currentPath, path)) setActiveRxPatient(null);
     if ((path === '/' || path === '/patient/home') && (currentPath === '/' || currentPath === '/patient/home')) {
       setFocusSearchTrigger(Date.now());
     }
@@ -232,13 +237,14 @@ const App: React.FC = () => {
     }
   }, [profile, authRole, authLoading]);
 
-  const publicPage=[...POLICY_PATHS,'/pilot-feedback','/','/index.html','/patient/home','/patient/doctors','/about-us','/for-doctors','/contact-us','/hospitals','/doctor/login','/login','/forgot-password'].includes(currentPath) || matchesDoctorProfile(currentPath);
+  const publicPage=[...POLICY_PATHS,'/pilot-feedback','/','/index.html','/patient/home','/patient/doctors','/about-us','/for-doctors','/contact-us','/hospitals','/hospitals/register','/doctor/login','/login','/forgot-password'].includes(currentPath) || matchesDoctorProfile(currentPath);
   const renderView = () => {
     if ((authLoading && (!publicPage || ['/doctor/login','/admin-login','/login','/patient/home'].includes(currentPath))) || redirect) return <PageLoader />;
     if (currentPath === '/reset-password') return <AccountRecovery reset />;
     if (currentPath === '/forgot-password') return <AccountRecovery />;
     if(POLICY_PATHS.includes(currentPath))return <PolicyPage path={currentPath}/>;
     if(currentPath==='/pilot-feedback')return <ContactUsPage feedback/>;
+    const handleRoleRedirect = (path: string, message: string) => { showToast(message, 'info'); navigate(path); };
     const isPatient = userRole === UserRole.PATIENT;
     const isDoctor = userRole === UserRole.DOCTOR;
     const isSuperAdmin = userRole === UserRole.SUPER_ADMIN;
@@ -253,7 +259,7 @@ const App: React.FC = () => {
 
     if (isSuperAdmin) {
       return (
-        <ProtectedRoute expectedRole={UserRole.SUPER_ADMIN}>
+        <ProtectedRoute expectedRole={UserRole.SUPER_ADMIN} onRedirect={handleRoleRedirect}>
           <SuperAdminDashboard onNavigate={navigate} onBrowsePublicSite={() => setBrowsePublicSite(true)} />
         </ProtectedRoute>
       );
@@ -261,7 +267,7 @@ const App: React.FC = () => {
 
     if (isHospitalAdmin) {
       return (
-        <ProtectedRoute expectedRole={UserRole.HOSPITAL_ADMIN}>
+        <ProtectedRoute expectedRole={UserRole.HOSPITAL_ADMIN} onRedirect={handleRoleRedirect}>
           <HospitalAdminDashboard onNavigate={navigate} />
         </ProtectedRoute>
       );
@@ -269,7 +275,7 @@ const App: React.FC = () => {
 
     if (isBranchManager) {
       return (
-        <ProtectedRoute expectedRole={UserRole.BRANCH_MANAGER}>
+        <ProtectedRoute expectedRole={UserRole.BRANCH_MANAGER} onRedirect={handleRoleRedirect}>
           <BranchManagerDashboard onNavigate={navigate} />
         </ProtectedRoute>
       );
@@ -277,7 +283,7 @@ const App: React.FC = () => {
 
     if (isDoctor) {
       return (
-        <ProtectedRoute expectedRole={UserRole.DOCTOR}>
+        <ProtectedRoute expectedRole={UserRole.DOCTOR} onRedirect={handleRoleRedirect}>
           {(() => {
             switch (currentPath) {
               case '/doctor/dashboard': return <DoctorDashboard onNavigate={navigate} />;
@@ -310,7 +316,7 @@ const App: React.FC = () => {
         { id: '/assistant/queue', label: 'Queue', icon: AssistantQueueIcon },
       ];
       return (
-        <ProtectedRoute expectedRole={UserRole.ASSISTANT}>
+        <ProtectedRoute expectedRole={UserRole.ASSISTANT} onRedirect={handleRoleRedirect}>
           <AdminLayout
             title="Assistant Portal"
             subtitle={profile?.name}
@@ -340,6 +346,7 @@ const App: React.FC = () => {
         return <Home onNavigate={navigate} onSelectDoctor={handleSelectDoctor} userRole={userRole} focusSearchTrigger={focusSearchTrigger} onLoginClick={() => openLoginModal(UserRole.PATIENT)} onRegisterClick={openRegisterModal} />;
       case currentPath === '/for-doctors': return <DoctorLanding onNavigate={navigate} />;
       case currentPath === '/hospitals': return <HospitalsPage />;
+      case currentPath === '/hospitals/register': return <HospitalRegistration onNavigate={navigate} />;
       case currentPath === '/lab-diagnostics': return <LabDiagnosticsPage />;
       case currentPath === '/blogs': return <BlogsPage />;
       case currentPath === '/about-us': return <AboutUsPage />;
@@ -357,13 +364,13 @@ const App: React.FC = () => {
             onNavigate={navigate}
           />
         ) : <Home onNavigate={navigate} onSelectDoctor={handleSelectDoctor} userRole={userRole} focusSearchTrigger={focusSearchTrigger} onLoginClick={() => openLoginModal(UserRole.PATIENT)} onRegisterClick={openRegisterModal} />;
-      case currentPath === '/patient/appointments': return isPatient ? <Appointments onNavigate={navigate} /> : <Home onNavigate={navigate} onSelectDoctor={handleSelectDoctor} userRole={userRole} onLoginClick={() => openLoginModal(UserRole.PATIENT)} onRegisterClick={openRegisterModal} />;
-      case currentPath === '/patient/rewards': return isPatient ? <Rewards /> : <Home onNavigate={navigate} onSelectDoctor={handleSelectDoctor} userRole={userRole} onLoginClick={() => openLoginModal(UserRole.PATIENT)} onRegisterClick={openRegisterModal} />;
-      case currentPath === '/patient/more': return isPatient ? <More onNavigate={navigate} onLogout={handleLogout} /> : <Home onNavigate={navigate} onSelectDoctor={handleSelectDoctor} userRole={userRole} onLoginClick={() => openLoginModal(UserRole.PATIENT)} onRegisterClick={openRegisterModal} />;
-      case currentPath === '/patient/prescriptions': return isPatient ? <Prescriptions onNavigate={navigate} /> : <Home onNavigate={navigate} onSelectDoctor={handleSelectDoctor} userRole={userRole} onLoginClick={() => openLoginModal(UserRole.PATIENT)} onRegisterClick={openRegisterModal} />;
-      case currentPath === '/patient/consultations': return isPatient ? <Consultations onNavigate={navigate} /> : <Home onNavigate={navigate} onSelectDoctor={handleSelectDoctor} userRole={userRole} onLoginClick={() => openLoginModal(UserRole.PATIENT)} onRegisterClick={openRegisterModal} />;
-      case currentPath === '/patient/medicine-tracker': return isPatient ? <MedicineTracker /> : <Home onNavigate={navigate} onSelectDoctor={handleSelectDoctor} userRole={userRole} onLoginClick={() => openLoginModal(UserRole.PATIENT)} onRegisterClick={openRegisterModal} />;
-      case currentPath === '/live-serial': return isPatient ? <LiveSerial appointmentId={activeAppointmentId} /> : <Home onNavigate={navigate} onSelectDoctor={handleSelectDoctor} userRole={userRole} onLoginClick={() => openLoginModal(UserRole.PATIENT)} onRegisterClick={openRegisterModal} />;
+      case currentPath === '/patient/appointments': return isPatient ? <ProtectedRoute expectedRole={UserRole.PATIENT} onRedirect={handleRoleRedirect}><Appointments onNavigate={navigate} /></ProtectedRoute> : <Home onNavigate={navigate} onSelectDoctor={handleSelectDoctor} userRole={userRole} onLoginClick={() => openLoginModal(UserRole.PATIENT)} onRegisterClick={openRegisterModal} />;
+      case currentPath === '/patient/rewards': return isPatient ? <ProtectedRoute expectedRole={UserRole.PATIENT} onRedirect={handleRoleRedirect}><Rewards /></ProtectedRoute> : <Home onNavigate={navigate} onSelectDoctor={handleSelectDoctor} userRole={userRole} onLoginClick={() => openLoginModal(UserRole.PATIENT)} onRegisterClick={openRegisterModal} />;
+      case currentPath === '/patient/more': return isPatient ? <ProtectedRoute expectedRole={UserRole.PATIENT} onRedirect={handleRoleRedirect}><More onNavigate={navigate} onLogout={handleLogout} /></ProtectedRoute> : <Home onNavigate={navigate} onSelectDoctor={handleSelectDoctor} userRole={userRole} onLoginClick={() => openLoginModal(UserRole.PATIENT)} onRegisterClick={openRegisterModal} />;
+      case currentPath === '/patient/prescriptions': return isPatient ? <ProtectedRoute expectedRole={UserRole.PATIENT} onRedirect={handleRoleRedirect}><Prescriptions onNavigate={navigate} /></ProtectedRoute> : <Home onNavigate={navigate} onSelectDoctor={handleSelectDoctor} userRole={userRole} onLoginClick={() => openLoginModal(UserRole.PATIENT)} onRegisterClick={openRegisterModal} />;
+      case currentPath === '/patient/consultations': return isPatient ? <ProtectedRoute expectedRole={UserRole.PATIENT} onRedirect={handleRoleRedirect}><Consultations onNavigate={navigate} /></ProtectedRoute> : <Home onNavigate={navigate} onSelectDoctor={handleSelectDoctor} userRole={userRole} onLoginClick={() => openLoginModal(UserRole.PATIENT)} onRegisterClick={openRegisterModal} />;
+      case currentPath === '/patient/medicine-tracker': return isPatient ? <ProtectedRoute expectedRole={UserRole.PATIENT} onRedirect={handleRoleRedirect}><MedicineTracker /></ProtectedRoute> : <Home onNavigate={navigate} onSelectDoctor={handleSelectDoctor} userRole={userRole} onLoginClick={() => openLoginModal(UserRole.PATIENT)} onRegisterClick={openRegisterModal} />;
+      case currentPath === '/live-serial': return isPatient ? <ProtectedRoute expectedRole={UserRole.PATIENT} onRedirect={handleRoleRedirect}><LiveSerial appointmentId={activeAppointmentId} /></ProtectedRoute> : <Home onNavigate={navigate} onSelectDoctor={handleSelectDoctor} userRole={userRole} onLoginClick={() => openLoginModal(UserRole.PATIENT)} onRegisterClick={openRegisterModal} />;
       case currentPath === '/patient/doctors': return <DoctorSearch onNavigate={navigate} onSelectDoctor={handleSelectDoctor} initialCategory={selectedSearchCategory} />;
 
       case currentPath === '/admin-login': return <AdminLogin onNavigate={navigate} />;

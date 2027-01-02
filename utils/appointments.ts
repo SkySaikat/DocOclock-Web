@@ -30,6 +30,24 @@ export function consultationMinutes(value: unknown): number {
 }
 export const queueOrder=(a: Pick<Appointment,'serialNumber'|'queuePosition'>, b: Pick<Appointment,'serialNumber'|'queuePosition'>) =>
   (a.queuePosition ?? a.serialNumber)-(b.queuePosition ?? b.serialNumber) || a.serialNumber-b.serialNumber;
+/**
+ * Service order for the next consultation.
+ * "Late" means staff marked the patient late (status 'late': not arrived when
+ * called / missed their turn). Late patients are deprioritised: every on-time
+ * waiting patient is served first, then late patients. Within each group the
+ * order is stable queue position (booking order, or the audited explicit
+ * priority position), then serial number. A late patient who arrives is
+ * marked arrived (back to 'waiting') to rejoin the on-time group.
+ */
+export const isLatePatient=(a: Pick<Appointment,'status'>)=>a.status==='late';
+export const nextPatientOrder=(a: Appointment, b: Appointment) =>
+  Number(isLatePatient(a))-Number(isLatePatient(b)) || queueOrder(a,b);
+/** Patients eligible to be called next: confirmed, not reserved placeholders, not payment holds. */
+export const nextPatientCandidates=(appointments: Appointment[]) =>
+  appointments.filter(a=>['waiting','late'].includes(a.status) && !a.isReserved && !a.paymentPending && a.serialFeeStatus!=='pending');
+/** The only patient who may be started directly; anyone else needs the audited explicit-priority path first. */
+export const headOfQueue=(appointments: Appointment[]) => [...nextPatientCandidates(appointments)].sort(nextPatientOrder)[0] ?? null;
+export const isQueueHead=(appointment: Appointment, appointments: Appointment[]) => headOfQueue(appointments)?.id===appointment.id;
 /** Ahead means waiting patients only. The person currently consulting is shown separately. */
 export function queueEstimate({ appointment, queue, now = new Date(), duration = 15, delayMinutes = 0, delayStartedAt, paused = false }:
   { appointment: Appointment; queue: Appointment[]; now?: Date; duration?: number; delayMinutes?: number; delayStartedAt?: string | null; paused?: boolean }) {
@@ -37,7 +55,7 @@ export function queueEstimate({ appointment, queue, now = new Date(), duration =
   const active=queue.filter(a=>a.doctorId===appointment.doctorId && a.hospitalId===appointment.hospitalId && !a.isReserved && isLiveAppointment(a,appointment.date));
   const serving=active.find(a=>a.status==='consulting');
   const isMyTurn=serving?.id===appointment.id;
-  const patientsAhead=isMyTurn?0:active.filter(a=>a.id!==appointment.id && a.status!=='consulting' && queueOrder(a,appointment)<0).length;
+  const patientsAhead=isMyTurn?0:active.filter(a=>a.id!==appointment.id && a.status!=='consulting' && nextPatientOrder(a,appointment)<0).length;
   const start=delayStartedAt?Date.parse(delayStartedAt):NaN;
   const delay=paused?Math.max(0,delayMinutes-(Number.isFinite(start)?(now.getTime()-start)/60000:0)):0;
   const waitTimeMinutes=isMyTurn?0:Math.ceil(patientsAhead*consultationMinutes(duration)+delay);

@@ -7,7 +7,8 @@ import { PanelHeader } from './manage/PanelHeader';
 import { PatientAvatar } from './queue/PatientAvatar';
 import { useToast } from '../ToastProvider';
 import { useAuth } from '../../AuthContext';
-import bcrypt from 'bcryptjs';
+import { inviteDoctorAssistant } from '../../utils/hospitalAccounts';
+import { validateStaffInvite, normalizeBdMobile } from '../../utils/registration';
 
 export const AssistantManager = () => {
   const { profile } = useAuth();
@@ -20,7 +21,7 @@ export const AssistantManager = () => {
   const [formData, setFormData] = useState({
     full_name: '',
     phone: '',
-    password: '',
+    email: '',
     manage_queue: true,
     manage_appointments: true,
   });
@@ -43,35 +44,26 @@ export const AssistantManager = () => {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash(formData.password, salt);
-
-    const permissions = {
-      manage_queue: formData.manage_queue,
-      manage_appointments: formData.manage_appointments,
-    };
-
-    const { error } = await supabase.from('profiles').insert({
-      full_name: formData.full_name,
-      phone: formData.phone,
-      password: hashedPassword,
-      role: 'ASSISTANT',
-      parent_id: profile?.id,
-      permissions: permissions,
-      registration_status: 'approved'
-    });
-
-    if (!error) {
+    const invalid = validateStaffInvite({ name: formData.full_name, email: formData.email, phone: formData.phone, requirePhone: true });
+    if (invalid) { showToast(invalid, 'error'); return; }
+    try {
+      await inviteDoctorAssistant({
+        name: formData.full_name.trim(),
+        email: formData.email.trim(),
+        phone: normalizeBdMobile(formData.phone) || formData.phone,
+        permissions: { manage_queue: formData.manage_queue, manage_appointments: formData.manage_appointments },
+      });
       setIsCreating(false);
-      setFormData({ full_name: '', phone: '', password: '', manage_queue: true, manage_appointments: true });
+      setFormData({ full_name: '', phone: '', email: '', manage_queue: true, manage_appointments: true });
+      showToast('Invitation sent. Your assistant sets their own password from the email link.', 'success');
       fetchAssistants();
-    } else {
-      showToast('Error creating assistant: ' + error.message, 'error');
+    } catch (error) {
+      showToast('Error inviting assistant: ' + (error instanceof Error ? error.message : 'Please retry.'), 'error');
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (window.confirm("Are you sure you want to remove this assistant?")) {
+  const handleDelete = async (id: string, name?: string) => {
+    if (window.confirm(`Remove assistant ${name || ''}? They will immediately lose queue and appointment access.`)) {
       await supabase.from('profiles').delete().eq('id', id);
       fetchAssistants();
     }
@@ -99,7 +91,7 @@ export const AssistantManager = () => {
             <div className="flex items-start justify-between gap-4">
               <div className="flex flex-col gap-2">
                 <h3 id="add-assistant-title" className="text-ds-title-24 text-content-primary">Add Assistant</h3>
-                <p className="text-ds-body text-content-secondary">Give your staff their own login to help run the queue.</p>
+                <p className="text-ds-body text-content-secondary">Invite your staff by email — they set their own password. Never type a password for them.</p>
               </div>
               <button type="button" onClick={() => setIsCreating(false)} aria-label="Close" className="grid size-10 shrink-0 place-items-center rounded-full bg-ink-50 text-content-tertiary hover:text-[#ed7272]"><X size={20} /></button>
             </div>
@@ -108,21 +100,21 @@ export const AssistantManager = () => {
                 <span className="text-ds-paragraph text-content-secondary">Name</span>
                 <span className="relative block">
                   <User size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-content-tertiary" />
-                  <input required value={formData.full_name} onChange={e => setFormData({...formData, full_name: e.target.value})} className={FIELD} placeholder="e.g. John Doe" />
+                  <input required autoComplete="off" name="assistant-full-name" value={formData.full_name} onChange={e => setFormData({...formData, full_name: e.target.value})} className={FIELD} placeholder="e.g. John Doe" />
                 </span>
               </label>
               <label className="flex flex-col gap-3">
                 <span className="text-ds-paragraph text-content-secondary">Phone Number (Login ID)</span>
                 <span className="relative block">
                   <Phone size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-content-tertiary" />
-                  <input required value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value})} className={FIELD} placeholder="+880..." />
+                  <input required autoComplete="off" name="assistant-phone" inputMode="tel" pattern="01[3-9][0-9]{8}" title="Bangladesh mobile: 01XXXXXXXXX" value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value})} className={FIELD} placeholder="01XXXXXXXXX" />
                 </span>
               </label>
               <label className="flex flex-col gap-3 md:col-span-2">
-                <span className="text-ds-paragraph text-content-secondary">Password</span>
+                <span className="text-ds-paragraph text-content-secondary">Email (set-password invitation)</span>
                 <span className="relative block">
                   <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-content-tertiary" />
-                  <input required type="password" value={formData.password} onChange={e => setFormData({...formData, password: e.target.value})} className={FIELD} placeholder="••••••••" />
+                  <input required type="email" autoComplete="off" name="assistant-invite-email" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} className={FIELD} placeholder="assistant@example.com" />
                 </span>
               </label>
             </div>
@@ -139,7 +131,7 @@ export const AssistantManager = () => {
             </div>
             <div className="flex gap-2 pt-2">
               <DashboardButton type="button" variant="secondary" icon={false} onClick={() => setIsCreating(false)} className="flex-1 px-4">Cancel</DashboardButton>
-              <DashboardButton type="submit" variant="primary" icon={false} className="flex-[2] px-4">Create Account</DashboardButton>
+              <DashboardButton type="submit" variant="primary" icon={false} className="flex-[2] px-4">Send Invitation</DashboardButton>
             </div>
           </form>
         </div>
@@ -159,7 +151,7 @@ export const AssistantManager = () => {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-ds-body text-content-primary">{assistant.full_name}</p>
                   <p className="truncate text-ds-body text-content-secondary">
-                    {[perms.manage_queue && 'Queue', perms.manage_appointments && 'Appointments'].filter(Boolean).join(' · ') || 'No access'} · {assistant.phone}
+                    {[perms.manage_queue && 'Queue', perms.manage_appointments && 'Appointments'].filter(Boolean).join(' · ') || 'No access'} · {assistant.phone}{assistant.registration_status && assistant.registration_status!=='approved' ? ` · ${assistant.registration_status}` : ''}
                   </p>
                 </div>
                 <button
@@ -172,7 +164,7 @@ export const AssistantManager = () => {
                   <Pencil size={14} />
                 </button>
               </div>
-              {assistant.registration_status==='pending' && <div className="rounded-xl bg-primary-50 p-3 text-sm"><p>Hospital-created assistant awaiting your approval. Approval grants queue and appointment access across your practice.</p><button className="mt-2 rounded-full bg-primary-600 px-4 py-2 text-white" onClick={async()=>{const {error}=await supabase.rpc('approve_hospital_assistant',{p_assistant:assistant.id});if(error)showToast(error.message,'error');else{showToast('Assistant approved','success');void fetchAssistants();}}}>Approve assistant access</button></div>}
+              {assistant.registration_status==='pending' && <div className="rounded-xl bg-primary-50 p-3 text-sm"><p>Hospital-created assistant awaiting your approval. Approval grants queue and appointment access across your practice.</p><button className="mt-2 rounded-full bg-primary-600 px-4 py-2 text-white" onClick={async()=>{const {error}=await supabase.rpc('approve_hospital_assistant',{p_assistant:assistant.id});if(error)showToast(error.message,'error');else{showToast('Assistant approved','success');void fetchAssistants();}}}>Approve assistant access</button><button className="mt-2 ml-2 rounded-full border border-ink-200 px-4 py-2" onClick={() => handleDelete(assistant.id, assistant.full_name)}>Decline</button></div>}
               {open && (
                 <div className="flex flex-wrap items-center gap-2 pl-12">
                   <button onClick={() => togglePermission(assistant.id, perms, 'manage_queue')} aria-pressed={!!perms.manage_queue} className={TOGGLE(!!perms.manage_queue)}>
@@ -181,7 +173,7 @@ export const AssistantManager = () => {
                   <button onClick={() => togglePermission(assistant.id, perms, 'manage_appointments')} aria-pressed={!!perms.manage_appointments} className={TOGGLE(!!perms.manage_appointments)}>
                     {perms.manage_appointments ? <Check size={12} /> : <X size={12} />} Appointments Access
                   </button>
-                  <button onClick={() => handleDelete(assistant.id)} className="ml-auto inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-ds-small text-[#ed7272] hover:bg-white">
+                  <button onClick={() => handleDelete(assistant.id, assistant.full_name)} className="ml-auto inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-ds-small text-[#ed7272] hover:bg-white">
                     <Trash2 size={12} /> Remove
                   </button>
                 </div>

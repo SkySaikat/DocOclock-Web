@@ -21,6 +21,8 @@ import { generateMinimalPDF } from './minimalPDF';
 export { generateClassicPDF } from './classicPDF';
 export { generateModernPDF } from './modernPDF';
 export { generateMinimalPDF } from './minimalPDF';
+export { containsBangla, prescriptionNeedsBanglaPrint, buildBanglaPrintHtml, openBanglaPrintWindow } from './banglaPrint';
+import { prescriptionNeedsBanglaPrint, openBanglaPrintWindow } from './banglaPrint';
 
 /** Preserve all clinical text on a wrapped continuation sheet when the record needs one. */
 function appendClinicalNotes(doc:ReturnType<typeof generateModernPDF>,data:PrescriptionData){
@@ -46,7 +48,15 @@ export async function downloadPrescriptionPDF(
   data: PrescriptionData,
   template: PrescriptionTemplate = 'modern',
   filename?: string
-): Promise<void> {
+): Promise<'pdf' | 'print'> {
+  // Bangla: jsPDF cannot shape it (garbage output), so use the browser
+  // print view instead — see banglaPrint.ts for the rationale.
+  if (prescriptionNeedsBanglaPrint(data)) {
+    if (!openBanglaPrintWindow(data)) {
+      throw new Error('This prescription contains Bangla text, which needs the print view. Allow pop-ups for this site, then try again and choose "Save as PDF" in the print dialog.');
+    }
+    return 'print';
+  }
   let doc;
 
   switch (template) {
@@ -66,6 +76,7 @@ export async function downloadPrescriptionPDF(
   appendClinicalNotes(doc,data);
   const safeName = filename || `Rx_${data.patientName.replace(/\s+/g, '_')}_${data.date.replace(/\//g, '-')}`;
   await doc.save(`${safeName.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`, { returnPromise: true });
+  return 'pdf';
 }
 
 /**

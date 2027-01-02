@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.97.0';
 import bcrypt from 'https://esm.sh/bcryptjs@3.0.3';
+import { rateLimitBuckets } from './rateLimit.ts';
 
 const url = Deno.env.get('SUPABASE_URL')!;
 const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -21,9 +22,9 @@ Deno.serve(async req => {
     const input=JSON.parse(raw);
     const action=String(input.action || 'login');
     const identifier=String(input.identifier || '').trim().toLowerCase();
-    const ip=(req.headers.get('x-forwarded-for') || 'unknown').split(',')[0];
-    for (const [key,limit] of [[`ip:${ip}`,60],[`account:${identifier || `${action}:${ip}`}`,10]] as const) {
-      const {data,error}=await admin.rpc('consume_auth_attempt',{p_key:await digest(key),p_limit:limit,p_window_seconds:900});
+    const ip=(req.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim();
+    for (const bucket of rateLimitBuckets(action,identifier,ip)) {
+      const {data,error}=await admin.rpc('consume_auth_attempt',{p_key:await digest(bucket.key),p_limit:bucket.limit,p_window_seconds:bucket.windowSeconds});
       if(error || !data) return reply({error:'Too many attempts. Please wait 15 minutes before retrying.'},429);
     }
     if(action==='contact') {
@@ -70,7 +71,10 @@ Deno.serve(async req => {
     lookup=column==='bmdc_number'?lookup.ilike(column,identifier.replace(/[%_]/g,'')):lookup.eq(column,identifier);
     const {data:profile,error:profileError}=await lookup.maybeSingle();
     if(profileError || !profile || profile.role!==role) throw deny();
-    if(profile.registration_status!=='approved') return reply({error:'Your account is awaiting approval. Contact the clinic or administrator.'},403);
+    if(profile.registration_status!=='approved') {
+      const statusMessages:Record<string,string>={pending:'Your account is awaiting approval. You can sign in once it is approved — for doctors, after BMDC verification; for hospital-created assistants, after your doctor approves.',rejected:'Your application was not approved. Contact support for the reason and how to re-apply.',suspended:'Your account has been suspended and access is revoked. Contact your hospital administrator or platform support.'};
+      return reply({error:statusMessages[profile.registration_status] || 'Your account is not active. Contact support.'},403);
+    }
     const email=profile.email || `${profile.id}@accounts.dococlock.invalid`;
     const client=publicClient();
     if(!profile.auth_user_id) {

@@ -33,13 +33,42 @@ const StatCard: React.FC<{ label: string; value: string | number; icon: React.El
   </div>
 );
 
+// Shown until the first analytics fetch resolves. Placeholder blocks only —
+// no numbers at all, so a still-loading dashboard can never read as ৳0 / 0%.
+const AnalyticsSkeleton: React.FC = () => (
+  <div role="status" aria-label="Loading analytics" className="space-y-8">
+    <span className="sr-only">Loading analytics…</span>
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4" aria-hidden="true">
+      {Array.from({ length: 6 }).map((_, i) => (
+        <div key={i} className="bg-white rounded-ds-md p-6 shadow-ds-soft flex items-center gap-5 animate-pulse">
+          <div className="w-14 h-14 bg-ink-100 rounded-2xl shrink-0" />
+          <div className="flex-1 space-y-2">
+            <div className="h-3 w-2/3 bg-ink-100 rounded" />
+            <div className="h-7 w-1/2 bg-ink-100 rounded" />
+          </div>
+        </div>
+      ))}
+    </div>
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6" aria-hidden="true">
+      <div className="bg-white rounded-ds-xl p-8 shadow-ds-soft lg:col-span-2 animate-pulse">
+        <div className="h-5 w-1/3 bg-ink-100 rounded mb-6" />
+        <div className="h-56 bg-ink-50 rounded-ds-md" />
+      </div>
+      <div className="bg-white rounded-ds-xl p-8 shadow-ds-soft animate-pulse">
+        <div className="h-5 w-1/2 bg-ink-100 rounded mb-6" />
+        <div className="h-56 bg-ink-50 rounded-ds-md" />
+      </div>
+    </div>
+  </div>
+);
+
 export const AnalyticsOverview: React.FC<AnalyticsOverviewProps> = ({ stats }) => {
   const [range, setRange] = useState<AnalyticsRange>(30);
-  const { data, loading } = useSuperAdminAnalytics(range);
+  const { data, loading, error, refresh } = useSuperAdminAnalytics(range);
   const { colors: themeColors } = useTheme();
 
   return (
-    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+    <div aria-busy={loading} className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
 
       <div className="flex items-center justify-between gap-4">
         <h2 className="font-display font-black text-ink-800 text-lg">Platform Analytics</h2>
@@ -55,6 +84,24 @@ export const AnalyticsOverview: React.FC<AnalyticsOverviewProps> = ({ stats }) =
           ))}
         </div>
       </div>
+
+      {!data ? (
+        loading ? <AnalyticsSkeleton /> : (
+          <div role="alert" className="bg-white rounded-ds-xl p-8 shadow-ds-soft text-center space-y-4">
+            <p className="font-display font-black text-ink-800">Analytics could not be loaded.</p>
+            <p className="text-ink-400 font-bold text-sm">No figures are shown rather than misleading zeros.</p>
+            <button onClick={() => refresh()} className="px-5 py-2 text-xs font-black rounded-lg bg-medical-600 text-white shadow-sm hover:bg-medical-700 transition-all">
+              Retry
+            </button>
+          </div>
+        )
+      ) : (
+      <>
+      {error && !loading && (
+        <p role="alert" className="text-center text-xs font-bold text-rose-500 uppercase tracking-widest">
+          Refresh failed — showing the last loaded figures.
+        </p>
+      )}
 
       {/* Top Line Stats */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
@@ -159,6 +206,8 @@ export const AnalyticsOverview: React.FC<AnalyticsOverviewProps> = ({ stats }) =
 
       {loading && (
         <p className="text-center text-xs font-bold text-ink-400 uppercase tracking-widest">Refreshing analytics…</p>
+      )}
+      </>
       )}
     </div>
   );

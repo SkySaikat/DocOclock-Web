@@ -14,8 +14,8 @@ export async function exchangeRecoveryLink(auth: SupabaseClient['auth'], url: UR
   const refresh = fragment.get('refresh_token');
   let result;
   if (code) result = await auth.exchangeCodeForSession(code);
-  else if (hash && query.get('type') === 'recovery') result = await auth.verifyOtp({type:'recovery', token_hash:hash});
-  else if (access && refresh && fragment.get('type') === 'recovery') result = await auth.setSession({access_token:access, refresh_token:refresh});
+  else if (hash && ['recovery','invite'].includes(query.get('type') || '')) result = await auth.verifyOtp({type:query.get('type') as 'recovery'|'invite', token_hash:hash});
+  else if (access && refresh && ['recovery','invite'].includes(fragment.get('type') || '')) result = await auth.setSession({access_token:access, refresh_token:refresh});
   else throw new Error(invalidRecoveryLink);
 
   if (result.error || !result.data.user || !result.data.session) throw new Error(invalidRecoveryLink);

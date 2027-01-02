@@ -1,8 +1,11 @@
 import { scheduleDay } from './utils/date';
 import { appointmentLifecycle, effectiveStatus, doctorDisplayName, clinicDate } from './utils/appointments';
+import { validPatientPhone, type FeeQuote } from './utils/booking';
 
 import { Patient, Doctor, Appointment, Prescription, MedicineAlert, UserRole, AppointmentStatus } from './types';
 import { downloadPrescriptionPDF as generatePDF, PrescriptionData } from './pdf/prescriptions';
+import { instructionLabel, formatMedicineName, mapPrescriptionMedicineRow } from './utils/prescriptionMedicine';
+import { takenSlots, allScheduledTaken, setTakenSlot, type DoseSlot } from './utils/medicineGroups';
 
 export interface DoctorPracticeSettings {
   dailyBookingLimit: number;
@@ -305,15 +308,22 @@ export const fetchMedicineAlerts = async (patientId: string): Promise<MedicineAl
           alerts.push({
             id: alertId,
             patientId: patientId,
+            // Whose pills: family/child prescriptions keep the child's name
+            // in the account holder's tracker (audit finding 7).
+            patientName: rx.patientName || undefined,
             appointmentId: rx.appointmentId,
             doctorId: rx.doctorId,
             hospitalId: rx.hospitalId,
             medicineName: med.name,
+            strength: med.strength,
+            route: med.route,
+            instruction: instructionLabel(med.instruction, med.beforeAfterMeal) || undefined,
             beforeAfterMeal: med.beforeAfterMeal,
             dosage: med.dosage,
             startDate: med.startDate || rx.date,
             durationDays: med.durationDays,
-            completed: !!takenMap[`${alertId}:${clinicDate()}`]
+            completedSlots: takenSlots(takenMap, alertId, clinicDate()),
+            completed: allScheduledTaken(takenMap, alertId, clinicDate(), med.dosage)
           });
         });
       });
@@ -332,7 +342,8 @@ export const fetchMedicineAlerts = async (patientId: string): Promise<MedicineAl
         dosage: med.dosage,
         startDate: med.created_at,
         durationDays: med.duration_days,
-        completed: !!takenMap[`${alertId}:${clinicDate()}`]
+        completedSlots: takenSlots(takenMap, alertId, clinicDate()),
+        completed: allScheduledTaken(takenMap, alertId, clinicDate(), med.dosage)
       });
     });
 
@@ -367,11 +378,21 @@ export const getMedicineAlerts = (): MedicineAlert[] => {
   return [];
 };
 
-export const toggleMedicineAlert = (alertId: string, completed?: boolean) => {
+/**
+ * Toggle one time-of-day slot (0 morning, 1 noon, 2 night). Ticking morning
+ * must not mark night done (audit finding 7). Without a slot, toggles the
+ * whole day for legacy callers.
+ */
+export const toggleMedicineAlert = (alertId: string, completed?: boolean, slot?: DoseSlot) => {
   if (!isBrowser) return;
   const takenMap = getMedicineTakenMap();
-  takenMap[`${alertId}:${clinicDate()}`] = completed ?? !takenMap[`${alertId}:${clinicDate()}`];
-  saveMedicineTakenMap(takenMap);
+  const date = clinicDate();
+  if (slot === undefined) {
+    const next = completed ?? !takenMap[`${alertId}:${date}`];
+    saveMedicineTakenMap(setTakenSlot(setTakenSlot(setTakenSlot(takenMap, alertId, date, 0, next), alertId, date, 1, next), alertId, date, 2, next));
+    return;
+  }
+  saveMedicineTakenMap(setTakenSlot(takenMap, alertId, date, slot, completed));
 };
 
 // --- (REMOVED: registerPatient, registerDoctor, authenticateDoctor are now in AuthContext.tsx) ---
@@ -433,6 +454,13 @@ export const bookAppointment = async (
   return mapAppointment(data);
 };
 
+/** Fresh server quote, used to revalidate the reviewed price at confirm time. */
+export async function fetchSerialFeeQuote(chamberId: string, visitType?: string): Promise<FeeQuote> {
+  const { data, error } = await supabase.rpc('serial_fee_quote', { p_chamber: chamberId, p_visit_type: visitType || null });
+  if (error || !data) throw new Error('Pricing could not be rechecked. Please retry before booking.');
+  return data as FeeQuote;
+}
+
 export const cancelAppointment = async (appointmentId: string, _cancelledBy: 'patient' | 'doctor') => {
   const { error } = await supabase.rpc('cancel_appointment', { p_id: appointmentId });
   if (error) throw new Error('This appointment could not be cancelled. Refresh and try again.');
@@ -453,24 +481,26 @@ export async function fetchBookingAvailability(chamberId: string, date: string):
 
 // --- Appointment Search & Filter ---
 
+/**
+ * Assign a walk-in to an open reserved slot. Persists through the
+ * assign_reserved_slot RPC (the row update is not client-writable): the
+ * patient joins the queue tail, the held capacity place is consumed, and the
+ * assignment is audited. Throws on any failure — never a silent no-op.
+ */
 export const assignPatientToReservedSlot = async (
   slotId: string,
-  patientId: string,
   patientName: string,
   patientPhone: string
-) => {
-  const appointments = await fetchAppointments(); // Generic fetch if needed, though usually filtered
-  const target = appointments.find(a => a.id === slotId);
-  if (target) {
-    await upsertAppointment({
-      ...target,
-      patientId,
-      patientName,
-      patientPhone,
-      isReserved: false,
-      isVisibleToPatient: true
-    });
-  }
+): Promise<Appointment> => {
+  const name = patientName.trim();
+  if (name.length < 2) throw new Error('Enter the patient name.');
+  if (!validPatientPhone(patientPhone)) throw new Error('Enter a valid Bangladesh mobile number.');
+  const { data, error } = await supabase.rpc('assign_reserved_slot', {
+    p_id: slotId, p_name: name, p_phone: patientPhone,
+  });
+  if (error) throw new Error(error.message || 'Reserved slot could not be assigned. Refresh the queue and retry.');
+  if (!data?.id) throw new Error('Reserved slot could not be assigned. Refresh the queue and retry.');
+  return mapAppointment(data);
 };
 
 
@@ -771,26 +801,49 @@ async function refreshAppointmentExpiry() {
   })().finally(() => { expiryRefresh = null; });
   await expiryRefresh;
 }
-export async function fetchAppointments(filters?: { id?: string; doctorId?: string; hospitalId?: string; date?: string; patientId?: string }): Promise<Appointment[]> {
+/**
+ * PostgREST returns at most 1000 rows per request, so a single unpaged
+ * select silently truncates appointment history / the medicine catalog
+ * (PR 1 audit, finding 16). Page with .range() until a short page arrives.
+ * Callers must order by a stable, unique-ish key so pages cannot overlap
+ * or skip rows. Throws rather than truncating if an absurd page count is
+ * exceeded, so a runaway query fails loudly instead of lying by omission.
+ */
+export const PAGE_SIZE = 500;
+export async function fetchAllPages<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: any }>,
+  pageSize: number = PAGE_SIZE,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += pageSize) {
+    if (from > pageSize * 200) throw new Error('Result set too large to load safely. Please narrow the date range.');
+    const { data, error } = await page(from, from + pageSize - 1);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!data || data.length < pageSize) return rows;
+  }
+}
+
+export async function fetchAppointments(filters?: { id?: string; doctorId?: string; hospitalId?: string; date?: string; fromDate?: string; toDate?: string; patientId?: string }): Promise<Appointment[]> {
   try {
     await refreshAppointmentExpiry();
-    let query = supabase.from('appointments').select('*');
-
-    if (filters?.id) query = query.eq('id', filters.id);
-    if (filters?.doctorId) query = query.eq('doctor_id', filters.doctorId);
-    if (filters?.hospitalId) query = query.eq('hospital_id', filters.hospitalId);
-    if (filters?.date) query = query.eq('appointment_date', filters.date);
-
-    if (filters?.patientId) query = query.eq('patient_id', filters.patientId);
-
-    const { data, error } = await query.order('serial_number', { ascending: true });
-
-    if (error) {
-      console.error('[CRITICAL] fetchAppointments: Supabase Query Error:', error.message);
-      throw error;
-    }
-
-    return (data || []).map(mapAppointment);
+    const rows = await fetchAllPages<any>((from, to) => {
+      let query = supabase.from('appointments').select('*');
+      if (filters?.id) query = query.eq('id', filters.id);
+      if (filters?.doctorId) query = query.eq('doctor_id', filters.doctorId);
+      if (filters?.hospitalId) query = query.eq('hospital_id', filters.hospitalId);
+      if (filters?.date) query = query.eq('appointment_date', filters.date);
+      if (filters?.fromDate) query = query.gte('appointment_date', filters.fromDate);
+      if (filters?.toDate) query = query.lte('appointment_date', filters.toDate);
+      if (filters?.patientId) query = query.eq('patient_id', filters.patientId);
+      // Stable order across pages; serial order is preserved within a date.
+      return query
+        .order('appointment_date', { ascending: true })
+        .order('serial_number', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, to);
+    });
+    return rows.map(mapAppointment);
   } catch (err) {
     console.error('[CRITICAL] fetchAppointments: Fetch failed.', err);
     throw new Error('Appointments could not be refreshed. Please retry.');
@@ -854,38 +907,6 @@ export async function upsertAppointment(app: Appointment): Promise<void> {
     if (to === 'completed') app.consultationEndTime = Date.now();
   }
 
-  const row = {
-    id: app.id,
-    patient_id: app.patientId,
-    patient_name: app.patientName,
-    patient_phone: app.patientPhone,
-    doctor_id: app.doctorId,
-    doctor_name: app.doctorName,
-    hospital_id: app.hospitalId,
-    hospital_name: app.hospitalName,
-    chamber_name: app.chamberName,
-    chamber_location: app.chamberLocation,
-    fee: app.fee,
-    appointment_date: app.date,
-    appointment_time: app.time,
-    status: app.status,
-    serial_number: current?.serial_number ?? app.serialNumber, // Preserve audit identity
-    is_reserved: app.isReserved,
-    is_visible_to_patient: app.isVisibleToPatient,
-    category: app.category,
-    has_prescription: app.hasPrescription,
-    prescription_id: app.prescriptionId,
-    cancelled_at: app.cancelledAt ? new Date(app.cancelledAt).toISOString() : (app.status === 'cancelled' ? new Date().toISOString() : null),
-    completed_at: app.completedAt ? new Date(app.completedAt).toISOString() : (app.status === 'completed' ? new Date().toISOString() : null),
-    arrival_time: app.arrivalTime ? new Date(app.arrivalTime).toISOString() : null,
-    consultation_start_time: app.consultationStartTime ? new Date(app.consultationStartTime).toISOString() : null,
-    consultation_end_time: app.consultationEndTime ? new Date(app.consultationEndTime).toISOString() : null,
-    cancelled_by: app.cancelledBy,
-    ...((app as any).chiefComplaint != null && { chief_complaint: (app as any).chiefComplaint }),
-    ...((app as any).visitType != null && { visit_type: (app as any).visitType }),
-  };
-
-  console.log('[DEBUG] upsertAppointment: Saving to Supabase...', app.id, `(${from} -> ${to})`);
   if (!current) throw new Error('Use the validated booking or walk-in form to create appointments.');
   const { error } = await supabase.rpc('transition_appointment',{p_id:app.id,p_status:app.status});
   if (error) {
@@ -968,13 +989,7 @@ export async function fetchPrescriptions(patientId?: string, doctorId?: string):
       testsRecommended: row.tests_recommended,
       followUpDate: row.follow_up_date,
       notes: row.notes,
-      medicines: (row.medicines || []).map((m: any) => ({
-        name: m.name,
-        dosage: m.dosage,
-        durationDays: m.duration_days,
-        beforeAfterMeal: m.before_after_meal,
-        startDate: m.start_date
-      })),
+      medicines: (row.medicines || []).map((m: any) => mapPrescriptionMedicineRow(m)),
       createdAt: new Date(row.created_at).getTime()
     }));
   } catch (err) {
@@ -1004,10 +1019,10 @@ export async function createPharmacyOrder(
   const storeId = stores?.[0]?.id || 'aaaaaaaa-0000-0000-0000-000000000001';
 
   const items = rx.medicines.map(m => ({
-    medicine_name: m.name,
+    medicine_name: formatMedicineName(m),
     dosage: m.dosage,
     duration_days: m.durationDays,
-    instruction: m.beforeAfterMeal === 'before' ? 'Before meal' : 'After meal',
+    instruction: instructionLabel(m.instruction, m.beforeAfterMeal),
     available: true,
     price: 0,
   }));
@@ -1036,7 +1051,7 @@ export async function savePrescriptionToSupabase(rx: Prescription): Promise<void
   if(error) throw new Error('The prescription could not be saved. Check the consultation and medicine details, then retry.');
 }
 
-export async function downloadPrescriptionPDF(prescriptionId: string): Promise<void> {
+export async function downloadPrescriptionPDF(prescriptionId: string): Promise<'pdf' | 'print'> {
   try {
     // 1. Fetch the prescription (with linked appointment for patient name)
     const { data: rx, error: rxError } = await supabase
@@ -1092,14 +1107,16 @@ export async function downloadPrescriptionPDF(prescriptionId: string): Promise<v
       followUpDate:    rx.follow_up_date || undefined,
       medicines: (meds || []).map((m: any) => ({
         name:         m.name,
+        strength:     m.strength || undefined,
+        route:        m.route || undefined,
         dosage:       m.dosage,
         duration:     `${m.duration_days} Days`,
-        instructions: m.before_after_meal === 'before' ? 'Before meal' : 'After meal',
+        instructions: instructionLabel(m.instruction, m.before_after_meal),
       })),
     };
 
     // 7. Generate and download the PDF using the local jsPDF library
-    await generatePDF(pdfData, 'modern', `Rx_${patientName.replace(/\s+/g, '_')}_${rx.date}`);
+    return await generatePDF(pdfData, 'modern', `Rx_${patientName.replace(/\s+/g, '_')}_${rx.date}`);
   } catch (err: any) {
     console.error('[CRITICAL] downloadPrescriptionPDF: Download failed.', err);
     throw err;
@@ -1195,12 +1212,37 @@ export async function upsertQueueSession(session: QueueSession): Promise<void> {
   }
 }
 
+/**
+ * Update ONLY the reserved-places count for a session (finding 17).
+ * Writing the whole session row from a possibly stale copy undid concurrent
+ * changes (e.g. doctor marked arrived / session started in SerialManager).
+ * If no session row exists yet, insert a minimal row and let column
+ * defaults fill the rest; on a create race, fall back to the column update.
+ */
+export async function updateReservedSlotsCount(doctorId: string, hospitalId: string, date: string, count: number): Promise<void> {
+  const keys = { doctor_id: doctorId, hospital_id: hospitalId, session_date: date };
+  const update = () => supabase.from('queue_sessions')
+    .update({ reserved_slots_count: count })
+    .eq('doctor_id', doctorId).eq('hospital_id', hospitalId).eq('session_date', date)
+    .select('reserved_slots_count');
+  const { data, error } = await update();
+  if (error) throw error;
+  if (data && data.length > 0) return;
+  const { error: insertError } = await supabase.from('queue_sessions')
+    .insert([{ ...keys, reserved_slots_count: count }]);
+  if (!insertError) return;
+  // Someone created the row between our update and insert: update it now.
+  const retry = await update();
+  if (retry.error) throw retry.error;
+  if (!retry.data || retry.data.length === 0) throw insertError;
+}
+
 // --- Platform Utilities ---
 export async function fetchMedicineCatalog(): Promise<any[]> {
   try {
-    const { data, error } = await supabase.from('medicines').select('*').order('name');
-    if (error) throw error;
-    return (data || []).map((m: any) => ({
+    const data = await fetchAllPages<any>((from, to) =>
+      supabase.from('medicines').select('*').order('name').order('id').range(from, to));
+    return data.map((m: any) => ({
       id:          m.id,
       brandName:   m.name,
       genericName: m.generic_name || '',
@@ -1328,22 +1370,6 @@ export async function fetchDoctorReviews(doctorId: string): Promise<any[]> {
 }
 
 
-// ─── Notifications ────────────────────────────────────────────────────────────
-
-export async function createNotification(data: {
-  recipient_id: string;
-  title: string;
-  body?: string;
-  type?: string;
-  link?: string;
-  metadata?: Record<string, any>;
-}): Promise<void> {
-  try {
-    await supabase.from('notifications').insert([{
-      ...data,
-      type: data.type || 'system',
-    }]);
-  } catch {
-    // Non-blocking — notification failure should never break the main flow
-  }
-}
+// Notifications are created only by server triggers/RPCs (client inserts
+// are RLS-denied); see migration 202701010003. There is intentionally no
+// client createNotification helper.

@@ -73,7 +73,7 @@ registerRpc('save_prescription', ({p_rx:rx}) => {
    tests_recommended:rx.testsRecommended,follow_up_date:rx.followUpDate,notes:rx.notes,patient_name:rx.patientName || visit.patient_name,
    patient_age:rx.patientAge ?? visit.patient_age,patient_gender:rx.patientGender || visit.patient_gender,created_at:new Date().toISOString()});
  for (const med of rx.medicines) table('prescription_medicines').push({id:crypto.randomUUID(),prescription_id:rx.id,
-   name:med.name,dosage:med.dosage,duration_days:med.durationDays,before_after_meal:med.beforeAfterMeal,start_date:med.startDate});
+   name:med.name,strength:med.strength || null,route:med.route || null,dosage:med.dosage,duration_days:med.durationDays,before_after_meal:med.beforeAfterMeal,instruction:med.instruction || (med.beforeAfterMeal==='before'?'Before meal':'After meal'),start_date:med.startDate});
  Object.assign(visit,{has_prescription:true,no_prescription:false,prescription_id:rx.id});
  if (rx.completeAppointment) { visit.status = 'completed'; visit.consultation_end_time = new Date().toISOString(); }
  return ok(null);
@@ -94,8 +94,8 @@ registerRpc('hospital_workspace',a=>{
 });
 registerFunction('hospital-account',a=>{
  if(table('profiles').some(p=>p.email?.toLowerCase()===a.email.toLowerCase()))return ok({error:'An account already uses this email.'});
- const id=crypto.randomUUID();table('profiles').push({id,full_name:a.name,email:a.email,phone:a.phone || null,role:a.role,managed_hospital_id:a.hospitalId,parent_id:a.doctorId || null,branch_id:a.branchId || null,bmdc_number:a.bmdc || null,specialty:a.specialty,registration_status:['DOCTOR','ASSISTANT'].includes(a.role)?'pending':'approved',permissions:{}});
- if(a.role==='DOCTOR')table('doctor_hospitals').push({doctor_id:id,hospital_id:a.hospitalId,is_active:true});
+ const id=crypto.randomUUID();table('profiles').push({id,full_name:a.name,email:a.email,phone:a.phone || null,role:a.role,managed_hospital_id:a.hospitalId,parent_id:a.doctorId || (a.role==='ASSISTANT'&&!a.hospitalId?mockProfileId:null),branch_id:a.branchId || null,bmdc_number:a.bmdc || null,specialty:a.specialty,registration_status:a.role==='DOCTOR'||(a.role==='ASSISTANT'&&a.hospitalId)?'pending':'approved',permissions:a.permissions||{}});
+ if(a.role==='DOCTOR'&&a.hospitalId)table('doctor_hospitals').push({doctor_id:id,hospital_id:a.hospitalId,is_active:true});
  if(a.role==='BRANCH_MANAGER'){const b=table('hospital_branches').find(b=>b.id===a.branchId);if(b)b.manager_id=id;}
  if(a.role==='HOSPITAL_ADMIN'){const h=table('hospitals').find(h=>h.id===a.hospitalId);if(h)h.owner_id=id;}
  return ok({success:true,profileId:id});
@@ -103,3 +103,6 @@ registerFunction('hospital-account',a=>{
 registerRpc('hospital_link_doctor',a=>{const link=table('doctor_hospitals').find(d=>d.hospital_id===a.p_hospital && d.doctor_id===a.p_doctor);if(link)link.is_active=true;else table('doctor_hospitals').push({hospital_id:a.p_hospital,doctor_id:a.p_doctor,is_active:true});return ok(null);});
 registerRpc('hospital_remove_member',a=>{const p=table('profiles').find(p=>p.id===a.p_member);if(p?.role==='DOCTOR'){const d=table('doctor_hospitals').find(d=>d.hospital_id===a.p_hospital && d.doctor_id===a.p_member);if(d)d.is_active=false;}else if(p)p.registration_status='suspended';return ok(null);});
 registerRpc('approve_hospital_assistant',a=>{const p=table('profiles').find(p=>p.id===a.p_assistant);if(p){p.registration_status='approved';p.permissions={manage_queue:true,manage_appointments:true};}return ok(null);});
+
+registerRpc('create_hospital_branch',a=>{if(table('hospital_branches').some(b=>b.hospital_id===a.p_hospital&&b.name.trim().toLowerCase()===a.p_name.trim().toLowerCase()))return failure('A branch with this name already exists in this hospital');const id=crypto.randomUUID();table('hospital_branches').push({id,hospital_id:a.p_hospital,name:a.p_name,address:a.p_address,contact_info:a.p_contact||null,manager_id:null});return ok(id);});
+registerRpc('reject_doctor_application',a=>{const p=table('profiles').find(p=>p.id===a.p_doctor&&p.role==='DOCTOR'&&p.registration_status==='pending');if(!p)return failure('Pending doctor application unavailable');p.registration_status='rejected';p.registration_rejection_reason=a.p_reason;return ok(null);});

@@ -4,8 +4,8 @@ import { useToast } from '../ToastProvider';
 
 interface ApprovalQueueProps {
   pendingDoctors: any[];
-  onApprove: (id: string, evidence:string, agreement:string) => Promise<{ success: boolean }>;
-  onReject: (id: string) => Promise<{ success: boolean }>;
+  onApprove: (id: string, evidence:string, agreement:string) => Promise<{ success: boolean; error?: string }>;
+  onReject: (id: string, reason: string) => Promise<{ success: boolean; error?: string }>;
 }
 
 export const ApprovalQueue: React.FC<ApprovalQueueProps> = ({ pendingDoctors, onApprove, onReject }) => {
@@ -22,16 +22,20 @@ export const ApprovalQueue: React.FC<ApprovalQueueProps> = ({ pendingDoctors, on
     if (result.success) {
       setVerification(null);setEvidence('');setAgreement('');setChecked(false);showToast('Verification recorded and doctor approved', 'success');
     } else {
-      showToast('Failed to approve doctor', 'error');
+      showToast(result.error || 'Failed to approve doctor', 'error');
     }
   };
 
+  const [rejecting,setRejecting]=useState<string|null>(null);
+  const [rejectReason,setRejectReason]=useState('');
   const handleReject = async (id: string) => {
-    const result = await onReject(id);
+    if (rejectReason.trim().length < 3) { showToast('Enter a rejection reason the doctor will see', 'error'); return; }
+    const result = await onReject(id, rejectReason.trim());
+    if (result.success) { setRejecting(null); setRejectReason(''); }
     if (result.success) {
       showToast('Doctor application rejected', 'warning');
     } else {
-      showToast('Failed to reject doctor', 'error');
+      showToast(result.error || 'Failed to reject doctor', 'error');
     }
   };
 
@@ -89,7 +93,7 @@ export const ApprovalQueue: React.FC<ApprovalQueueProps> = ({ pendingDoctors, on
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <button
-                        onClick={() => handleReject(doctor.id)}
+                        onClick={() => { setRejecting(doctor.id); setRejectReason(''); }}
                         className="p-2 border border-ink-200 text-ink-400 hover:text-red-600 hover:border-red-200 hover:bg-red-50 rounded-full transition-all"
                         title="Reject"
                       >
@@ -111,6 +115,17 @@ export const ApprovalQueue: React.FC<ApprovalQueueProps> = ({ pendingDoctors, on
                     <span className="text-[10px] font-black text-ink-400 bg-ink-50 px-2 py-0.5 rounded-lg">{new Date(doctor.created_at).toLocaleDateString()}</span>
                   </div>
 
+                  {rejecting === doctor.id && (
+                    <form className="mt-3 space-y-2 rounded-xl border border-red-200 bg-red-50 p-3" onSubmit={e => { e.preventDefault(); void handleReject(doctor.id); }}>
+                      <label className="block text-xs font-bold">Rejection reason (shown to the doctor at sign-in)
+                        <textarea required minLength={3} maxLength={500} value={rejectReason} onChange={e => setRejectReason(e.target.value)} className="mt-1 block w-full rounded border p-2" placeholder="e.g. BMDC number does not match the uploaded ID" />
+                      </label>
+                      <div className="flex gap-3">
+                        <button disabled={rejectReason.trim().length < 3} className="rounded bg-red-700 px-4 py-2 text-white disabled:opacity-50">Reject application</button>
+                        <button type="button" onClick={() => setRejecting(null)}>Cancel</button>
+                      </div>
+                    </form>
+                  )}
                   {/* ID photo expanded view */}
                   {doctor.id_photo_url && (
                     <div className="mt-3">

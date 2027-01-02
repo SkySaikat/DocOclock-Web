@@ -1,74 +1,51 @@
-import { useEffect } from 'react';
-import { useAuth } from '../AuthContext';
+import { useEffect, useState } from 'react';
 import { supabase } from '../supabase';
 import { UserRole } from '../types';
+import { resolveRoleGuard, RoleGuardDecision } from '../utils/roleGuard';
+
+export type RoleGuardState =
+  | { status: 'checking' }
+  | { status: 'allowed' }
+  | { status: 'denied'; decision: RoleGuardDecision };
 
 /**
- * useRoleGuard
- * 
- * Security middleware hook that verifies user role against the database.
- * If a user spoofs their localStorage role, this hook detects the mismatch
- * and force-logs them out.
- * 
- * NOTE: This app does NOT use react-router-dom. Navigation is handled via
- * manual `currentPath` state. We use the `logout` callback from AuthContext
- * which triggers App.tsx to reset state and show the public home.
+ * Verifies the signed-in user's role against the server profile
+ * (ensure_my_profile), never client state. A wrong-role user is denied with
+ * a redirect to their own dashboard; they are not logged out. Only a
+ * missing/unapproved server profile sends them to sign-in.
  */
-export const useRoleGuard = (expectedRole: UserRole) => {
-  const { profile, userRole, logout } = useAuth();
+export const useRoleGuard = (expectedRole: UserRole): RoleGuardState => {
+  const [state, setState] = useState<RoleGuardState>({ status: 'checking' });
 
   useEffect(() => {
-    let isMounted = true;
-
-    const verifyStrictRole = async () => {
-      // 1. No profile = not authenticated
-      if (!profile || !profile.id) {
-        logout();
-        return;
-      }
-
-      // 2. Client-side mismatch
-      if (userRole !== expectedRole) {
-        console.warn(`[Security] Role mismatch. Expected ${expectedRole}, got ${userRole}`);
-        logout();
-        return;
-      }
-
+    let active = true;
+    setState({ status: 'checking' });
+    (async () => {
       try {
-        // 3. Database source-of-truth check
-        const { data, error } = await supabase
-          .from('profiles')
-          .select('role')
-          .eq('id', profile.id)
-          .single();
-
-        if (error || !data) {
-          if (import.meta.env.DEV) {
-            console.error('[Security] Failed to verify role from DB.', error);
-          }
-          if (isMounted) logout();
+        const { data: { user }, error: authError } = await supabase.auth.getUser();
+        if (!active) return;
+        if (authError || !user) {
+          setState({ status: 'denied', decision: resolveRoleGuard({ expectedRole }) });
           return;
         }
-
-        // 4. Strict enforcement — DB role doesn't match expected
-        if (data.role !== expectedRole) {
-          if (import.meta.env.DEV) {
-            console.error(`[Security] CRITICAL: DB Role Mismatch. DB: ${data.role}, Expected: ${expectedRole}`);
-          }
-          if (isMounted) logout();
+        const { data, error } = await supabase.rpc('ensure_my_profile');
+        if (!active) return;
+        if (error || !data) {
+          setState({ status: 'denied', decision: resolveRoleGuard({ expectedRole }) });
+          return;
         }
-      } catch (err) {
-        if (import.meta.env.DEV) {
-          console.error('[Security] Role verification error', err);
-        }
-        if (isMounted) logout();
+        const decision = resolveRoleGuard({
+          expectedRole,
+          serverRole: data.role,
+          serverStatus: data.registration_status,
+        });
+        setState(decision.allowed ? { status: 'allowed' } : { status: 'denied', decision });
+      } catch {
+        if (active) setState({ status: 'denied', decision: resolveRoleGuard({ expectedRole }) });
       }
-    };
+    })();
+    return () => { active = false; };
+  }, [expectedRole]);
 
-    verifyStrictRole();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [profile, userRole, expectedRole, logout]);
+  return state;
 };

@@ -3,8 +3,7 @@ import { PROFILE_FIELDS } from '../utils/profileFields';
 import { useState, useCallback, useEffect } from 'react';
 import { supabase } from '../supabase';
 import { Doctor, PatientProfile } from '../types';
-import bcrypt from 'bcryptjs';
-import { createNotification } from '../storage';
+import { resetUserPasswordViaServer } from '../utils/staffAccounts';
 
 export interface HospitalWithDetails {
   id: string;
@@ -136,59 +135,40 @@ export const useSuperAdminData = () => {
       setPendingDoctors(prev => prev.filter(doc => doc.id !== id));
       fetchStats();
 
-      if (doctor) {
-        sendDoctorStatusEmail(doctor.email, doctor.full_name, 'approved');
-        createNotification({
-          recipient_id: id,
-          title: 'Account Approved',
-          body: 'Your doctor account has been approved. You can now log in and start seeing patients.',
-          type: 'approval_status',
-          link: '/doctor/dashboard',
-        });
-      }
+      // Approval notice is created server-side by the registration-status
+      // trigger (migration 202701010003); client inserts are RLS-denied.
+      if (doctor) sendDoctorStatusEmail(doctor.email, doctor.full_name, 'approved');
 
       return { success: true };
-    } catch (error) {
+    } catch (error: any) {
       console.error("Failed to approve doctor", error);
-      return { success: false };
+      return { success: false, error: error?.message || 'Failed to approve doctor' };
     }
   };
 
-  const rejectDoctor = async (id: string) => {
+  const rejectDoctor = async (id: string, reason: string) => {
     try {
       const doctor = pendingDoctors.find(d => d.id === id);
-
-      const { error } = await supabase
-        .from('profiles')
-        .update({ registration_status: 'rejected' })
-        .eq('id', id);
+      const { error } = await supabase.rpc('reject_doctor_application',{p_doctor:id,p_reason:reason});
 
       if (error) throw error;
       setPendingDoctors(prev => prev.filter(doc => doc.id !== id));
 
-      if (doctor) {
-        sendDoctorStatusEmail(doctor.email, doctor.full_name, 'rejected');
-        createNotification({
-          recipient_id: id,
-          title: 'Account Application Update',
-          body: 'Your doctor account application was not approved at this time. Please contact support for more information.',
-          type: 'approval_status',
-        });
-      }
+      // Rejection notice is created server-side by trigger; see approveDoctor.
+      if (doctor) sendDoctorStatusEmail(doctor.email, doctor.full_name, 'rejected');
 
       return { success: true };
-    } catch (error) {
+    } catch (error: any) {
       console.error("Failed to reject doctor", error);
-      return { success: false };
+      return { success: false, error: error?.message || 'Failed to reject doctor' };
     }
   };
 
-  const updateUserStatus = async (userId: string, newStatus: 'approved' | 'rejected' | 'pending') => {
+  const updateUserStatus = async (userId: string, newStatus: 'approved' | 'rejected' | 'pending' | 'suspended') => {
     try {
-      const { error } = await supabase
-        .from('profiles')
-        .update({ registration_status: newStatus })
-        .eq('id', userId);
+      // Server RPC enforces super-admin + doctor-verification gate and audits;
+      // the applicant notice is created by trigger, not the client.
+      const { error } = await supabase.rpc('set_user_registration_status', { p_user: userId, p_status: newStatus });
 
       if (error) throw error;
       await Promise.all([fetchStats(), fetchPendingDoctors()]);
@@ -200,13 +180,9 @@ export const useSuperAdminData = () => {
 
   const resetUserPassword = async (userId: string, newStrValue: string) => {
     try {
-      const hashed = await bcrypt.hash(newStrValue, 10);
-      const { error } = await supabase
-        .from('profiles')
-        .update({ password: hashed })
-        .eq('id', userId);
-
-      if (error) throw error;
+      // Supabase Auth password set server-side (staff-account Edge Function);
+      // the browser never hashes or writes password material.
+      await resetUserPasswordViaServer(userId, newStrValue);
       return { success: true };
     } catch (error: any) {
       return { success: false, error: error.message };
@@ -261,9 +237,9 @@ export const useSuperAdminData = () => {
     }
   };
 
-  const assignHospitalAdmin = async (hospitalId: string, email: string, fullName: string, password: string) => {
+  const assignHospitalAdmin = async (hospitalId: string, email: string, fullName: string) => {
     try {
-      await createHospitalAccount({hospitalId,role:'HOSPITAL_ADMIN',email,name:fullName,password});
+      await createHospitalAccount({hospitalId,role:'HOSPITAL_ADMIN',email,name:fullName});
       await fetchAllHospitals();
       return { success: true };
     } catch (error: any) {
@@ -303,37 +279,17 @@ export const useSuperAdminData = () => {
 
   const approveCustomChamber = async (requestId: string) => {
     try {
-      const req = customChamberRequests.find(r => r.id === requestId);
-      if (!req) throw new Error('Request not found');
-
-      await supabase.from('chamber_requests').update({ status: 'approved', reviewed_at: new Date().toISOString() }).eq('id', requestId);
-
-      // Create chamber for this doctor
-      await supabase.from('chambers').insert([{
-        doctor_id: req.doctor_id,
-        hospital_name: req.hospital?.name || 'Hospital',
-        address: req.hospital?.address || '',
-        consultation_fee: req.proposed_fee || 0,
-        linked_hospital_id: req.hospital_id,
-        branch_id: req.branch_id || null,
-        sector_id: req.sector_id || null,
-        request_id: requestId,
-        status: 'active',
-      }]);
-
-      // Upsert doctor_hospitals
-      await supabase.from('doctor_hospitals').upsert([{
-        doctor_id: req.doctor_id,
-        hospital_id: req.hospital_id,
-        branch_id: req.branch_id || null,
-        sector_id: req.sector_id || null,
-        is_active: true,
-      }], { onConflict: 'doctor_id,hospital_id' });
-
+      // Direct chamber_requests/chambers/doctor_hospitals writes are forbidden
+      // by RLS/grants for this role and their errors were previously ignored,
+      // so approvals silently did nothing. The RPC does the whole review
+      // atomically (request status, chamber, doctor_hospitals link, audit)
+      // and authorizes super admins via private.owns_hospital/is_admin.
+      const { error } = await supabase.rpc('review_hospital_request', { p_request: requestId, p_approve: true });
+      if (error) throw error;
       await fetchCustomChamberRequests();
       return { success: true };
     } catch (error: any) {
-      return { success: false, error: error.message };
+      return { success: false, error: error.message || 'Chamber request could not be approved. Please retry.' };
     }
   };
 
@@ -370,11 +326,12 @@ export const useSuperAdminData = () => {
 
   const rejectCustomChamber = async (requestId: string, note: string) => {
     try {
-      await supabase.from('chamber_requests').update({ status: 'rejected', note, reviewed_at: new Date().toISOString() }).eq('id', requestId);
+      const { error } = await supabase.rpc('review_hospital_request', { p_request: requestId, p_approve: false, p_note: note });
+      if (error) throw error;
       await fetchCustomChamberRequests();
       return { success: true };
     } catch (error: any) {
-      return { success: false, error: error.message };
+      return { success: false, error: error.message || 'Chamber request could not be rejected. Please retry.' };
     }
   };
 

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../supabase';
+import { filterNotificationsForRecipient } from '../utils/notifications';
 
 export interface AppNotification {
   id: string;
@@ -32,18 +33,19 @@ export const useNotifications = (recipientId: string | undefined) => {
       if(recipientRef.current!==recipientId || request!==requestRef.current)return;
       if(rows.error || countResult.error)throw new Error('Notification request failed');
       setError('');
-      setNotifications(rows.data || []);setUnreadCount(countResult.count || 0);
+      setNotifications(filterNotificationsForRecipient(rows.data || [], recipientId));setUnreadCount(countResult.count || 0);
     } catch {
       if(recipientRef.current===recipientId)setError('Notifications could not load. Retry to see current unread counts.');
     }
   }, [recipientId]);
 
   const markAsRead = useCallback(async (id: string) => {
+    if (!recipientId) return;
     // Optimistic update
     setNotifications(prev => prev.map(n => n.id === id ? { ...n, is_read: true } : n));
     setUnreadCount(prev => Math.max(0, prev - 1));
     try {
-      const {error} = await supabase.from('notifications').update({ is_read: true }).eq('id', id);
+      const {error} = await supabase.from('notifications').update({ is_read: true }).eq('id', id).eq('recipient_id', recipientId);
       if(error) throw error;
     } catch {
       setError('Read status was not saved. Retry.');
@@ -51,7 +53,7 @@ export const useNotifications = (recipientId: string | undefined) => {
       setNotifications(prev => prev.map(n => n.id === id ? { ...n, is_read: false } : n));
       setUnreadCount(prev => prev + 1);
     }
-  }, []);
+  }, [recipientId]);
 
   const markAllAsRead = useCallback(async () => {
     if (!recipientId) return;

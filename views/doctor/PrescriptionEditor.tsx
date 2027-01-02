@@ -3,7 +3,8 @@ import { Trash2, Printer, Search, X, Star, Calendar, Eye, Edit3, Check, ChevronD
 import { useToast } from '../../components/ToastProvider';
 import { DashboardButton, MaskIcon } from '../../components/dashboard';
 import { DoctorPrescriptionList } from '../../components/doctor/prescriptions/DoctorPrescriptionList';
-import { DoctorStorage, savePrescriptionToSupabase, PracticeChamber, fetchMedicineCatalog, addMedicineToCatalog } from '../../storage';
+import { DoctorStorage, savePrescriptionToSupabase, PracticeChamber, fetchMedicineCatalog } from '../../storage';
+import { toPrescriptionMedicineRecord, makeLocalMedicine } from '../../utils/prescriptionMedicine';
 import { Medicine, PrescriptionMedicine, Prescription } from '../../types';
 import { getActiveChamber } from '../../utils/chamber';
 import { downloadPrescriptionPDF } from '../../pdf/prescriptions';
@@ -82,8 +83,15 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
       setPatientName(initialPatient.name);
       setAge(initialPatient.age?.toString() || '');
       setGender(initialPatient.gender);
+    } else {
+      // Bound patient cleared (left the page / Clear Data): drop the stale
+      // identity so it cannot be saved onto the next patient (finding 5).
+      setPatientName('');
+      setAge('');
+      setGender('');
     }
   }, [initialPatient]);
+  const patientBound = !!initialPatient?.appointmentId;
 
   // Medicine Catalog
   const [catalog, setCatalog] = useState<Medicine[]>([]);
@@ -93,7 +101,6 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
   // Add-to-catalog state
   const [addingToCatalog, setAddingToCatalog] = useState(false);
   const [newMedForm, setNewMedForm] = useState({ name: '', generic_name: '', category: 'General', form: 'Tablet', strength: '', manufacturer: '' });
-  const [savingNewMed, setSavingNewMed] = useState(false);
 
   // Medicine Search State
   const [medSearch, setMedSearch] = useState('');
@@ -146,21 +153,15 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
     localStorage.setItem(favKey, JSON.stringify(favorites));
   }, [favorites, favKey]);
 
-  const handleAddToCatalog = async () => {
+  // Finding 15: unlisted medicines go on this prescription only. Writing to
+  // the shared catalog is admin-only and failed for doctors, so never call
+  // the catalog insert here; brand/strength/route persist on the prescription.
+  const handleAddToCatalog = () => {
     if (!newMedForm.name.trim()) return;
-    setSavingNewMed(true);
-    try {
-      const added = await addMedicineToCatalog({ ...newMedForm, added_by_doctor_id: doctorId || undefined });
-      setCatalog(prev => [...prev, added].sort((a, b) => a.brandName.localeCompare(b.brandName)));
-      setAddingToCatalog(false);
-      setNewMedForm({ name: '', generic_name: '', category: 'General', form: 'Tablet', strength: '', manufacturer: '' });
-      // Auto-select the new medicine for dosage entry
-      initiateAddMedicine(added);
-    } catch (err: any) {
-      showToast('Could not add medicine: ' + (err.message || 'Unknown error'), 'error');
-    } finally {
-      setSavingNewMed(false);
-    }
+    const added = makeLocalMedicine(newMedForm);
+    setAddingToCatalog(false);
+    setNewMedForm({ name: '', generic_name: '', category: 'General', form: 'Tablet', strength: '', manufacturer: '' });
+    initiateAddMedicine(added);
   };
 
   const handleQuickDate = (daysToAdd: number) => {
@@ -236,6 +237,7 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
     if (!diagnosis.trim() && selectedMeds.length===0) { showToast('Enter a diagnosis or add a medicine. For no prescription, return to the queue and explicitly end the visit without one.', 'warning'); return; }
     if (!patientName) { showToast('Patient name is required', 'warning'); setStep(0); return; }
     if (!initialPatient?.appointmentId) { showToast('No active appointment found. Please start from the queue.', 'warning'); return; }
+    if (patientName.trim() !== initialPatient.name.trim()) { showToast('Patient name does not match the appointment. Clear the prescription and restart from the queue.', 'warning'); setStep(0); return; }
 
     if(saveLock.current)return;
     saveLock.current=true;setSavingPrescription(true);
@@ -255,13 +257,7 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
       testsRecommended: tests.filter(t => t.trim()).join('\n'),
       followUpDate: followUpDate || undefined,
       notes: advice,
-      medicines: selectedMeds.map(m => ({
-        name: m.medicine.brandName,
-        dosage: `${m.morningDose}+${m.noonDose}+${m.nightDose}`,
-        durationDays: parseInt(m.duration) || 0,
-        beforeAfterMeal: m.instruction.toLowerCase().includes('before') ? 'before' : 'after',
-        startDate: new Date().toISOString().split('T')[0]
-      })),
+      medicines: selectedMeds.map(m => toPrescriptionMedicineRecord(m, new Date().toISOString().split('T')[0])),
       createdAt: Date.now()
     };
 
@@ -341,13 +337,15 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
       advice,
       medicines: selectedMeds.map(m => ({
         name: m.medicine.brandName,
+        strength: m.medicine.strength || undefined,
+        route: m.medicine.route || undefined,
         dosage: `${m.morningDose}+${m.noonDose}+${m.nightDose}`,
         duration: `${m.duration} Days`,
         instructions: m.instruction
       })),
       followUpDate: followUpDate || undefined
     };
-    try{await downloadPrescriptionPDF(rxData, selectedTemplate);}catch{showToast('The PDF could not be downloaded. Retry after checking the prescription details.','error');}
+    try{const result=await downloadPrescriptionPDF(rxData, selectedTemplate);if(result==='print')showToast('Bangla text opened in the print view — choose Save as PDF there.','info',6000);}catch(err:any){showToast(err?.message || 'The PDF could not be downloaded. Retry after checking the prescription details.','error',6000);}
   };
 
   const toggleTest = (t: string) => {
@@ -448,7 +446,7 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
                   {selectedMeds.length === 0 && <p className="mt-12 text-sm italic text-ink-300">No medicines added to Rx yet...</p>}
                   {selectedMeds.map((item, idx) => (
                     <div key={idx} className="group relative">
-                      <p className="text-base text-content-primary">{idx + 1}. {item.medicine.brandName} <span className="text-xs text-content-tertiary">{item.medicine.strength}</span></p>
+                      <p className="text-base text-content-primary">{idx + 1}. {item.medicine.brandName} <span className="text-xs text-content-tertiary">{[item.medicine.strength, item.medicine.route].filter(Boolean).join(' · ')}</span></p>
                       <div className="mt-2 flex items-center gap-4">
                         <span className="rounded-ds-sm border border-ink-200 bg-ink-100 px-3 py-1 text-xs tracking-widest text-content-primary">{item.morningDose} + {item.noonDose} + {item.nightDose}</span>
                         <span className="text-xs text-content-tertiary">{item.instruction} | {item.duration} Days</span>
@@ -474,12 +472,13 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
                 <div className="flex items-center justify-between gap-3">
                   <h2 className="text-ds-title-24 text-content-primary">Patient Overview</h2>
                   {initialPatient && (
-                    <button onClick={onClearInitial} className="flex items-center gap-1 text-ds-small text-[#ed7272]"><X size={12} /> Clear Data</button>
+                    <button onClick={() => { setPatientName(''); setAge(''); setGender(''); onClearInitial?.(); }} className="flex items-center gap-1 text-ds-small text-[#ed7272]"><X size={12} /> Clear Data</button>
                   )}
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <Field label="Name">
-                    <input className={INPUT} placeholder="Enter patient name" value={patientName} onChange={e => setPatientName(e.target.value)} />
+                    <input className={INPUT} placeholder="Enter patient name" value={patientName} readOnly={patientBound} aria-readonly={patientBound} title={patientBound ? 'Locked to the appointment patient' : undefined} onChange={e => { if (!patientBound) setPatientName(e.target.value); }} />
+                    {patientBound && <span className="text-ds-small text-content-tertiary">Locked to the appointment patient</span>}
                   </Field>
                   <Field label="Age">
                     <input className={INPUT} placeholder="Enter Age" inputMode="numeric" value={age} onChange={e => setAge(e.target.value)} />
@@ -595,8 +594,8 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
                     <div className="flex flex-col gap-3 rounded-2xl border border-ink-100 p-3">
                       <div className="flex items-center justify-between">
                         <div>
-                          <p className="text-ds-body text-content-primary">Add to Medicine Catalog</p>
-                          <p className="text-ds-small text-content-tertiary">Available to all doctors once added</p>
+                          <p className="text-ds-body text-content-primary">Add Unlisted Medicine</p>
+                          <p className="text-ds-small text-content-tertiary">Added to this prescription only, not the shared catalog</p>
                         </div>
                         <button onClick={() => setAddingToCatalog(false)} aria-label="Close" className="text-content-tertiary"><X size={16} /></button>
                       </div>
@@ -608,8 +607,8 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
                         <SelectBox value={newMedForm.form} onChange={v => setNewMedForm({ ...newMedForm, form: v })} options={MEDICINE_FORMS} />
                         <input placeholder="Manufacturer (optional)" value={newMedForm.manufacturer} onChange={e => setNewMedForm({ ...newMedForm, manufacturer: e.target.value })} className={`${INPUT} col-span-2`} />
                       </div>
-                      <DashboardButton variant="primary" icon={savingNewMed ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} disabled={!newMedForm.name.trim() || savingNewMed} onClick={handleAddToCatalog} className="w-full pr-4">
-                        <span className="px-3">{savingNewMed ? 'Adding to catalog...' : 'Add & Use in Prescription'}</span>
+                      <DashboardButton variant="primary" icon={<Check size={14} />} disabled={!newMedForm.name.trim()} onClick={handleAddToCatalog} className="w-full pr-4">
+                        <span className="px-3">Add & Use in Prescription</span>
                       </DashboardButton>
                     </div>
                   ) : (
@@ -656,7 +655,7 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
                             <div className="flex flex-col gap-2 p-4">
                               <p className="text-ds-body text-content-secondary">No results for <span className="text-content-primary">"{medSearch}"</span></p>
                               <button onClick={() => { setNewMedForm(prev => ({ ...prev, name: medSearch })); setAddingToCatalog(true); setShowMedResults(false); setMedSearch(''); }} className={`${CHIP(false)} justify-center gap-2`}>
-                                <Plus size={14} /> Add "{medSearch}" to medicine catalog
+                                <Plus size={14} /> Add "{medSearch}" to this prescription
                               </button>
                               <button onClick={() => { setAddingToCatalog(true); setShowMedResults(false); setMedSearch(''); }} className="flex items-center justify-center gap-1 py-1 text-ds-small text-content-tertiary">
                                 <Tag size={12} /> Add custom medicine with full details
@@ -681,7 +680,7 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
 
                       {!medSearch && (
                         <button onClick={() => { setAddingToCatalog(true); setShowMedResults(false); }} className="flex items-center justify-center gap-2 rounded-2xl border border-dashed border-ink-200 py-2.5 text-ds-small text-content-tertiary transition-colors duration-ds-fast ease-ds-out hover:border-primary-300 hover:text-primary-600">
-                          <Plus size={14} /> Add custom / new medicine to catalog
+                          <Plus size={14} /> Add custom / unlisted medicine to this prescription
                         </button>
                       )}
                     </>
@@ -693,7 +692,7 @@ export const PrescriptionEditor: React.FC<PrescriptionEditorProps> = ({ initialP
                       <MaskIcon src={PILL_ICON} size={16} className="text-primary-500" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-ds-body text-content-primary">{item.medicine.brandName}</span>
-                        <span className="block truncate text-ds-small text-content-secondary">{item.medicine.route} | {item.morningDose}+{item.noonDose}+{item.nightDose} · {item.duration} days</span>
+                        <span className="block truncate text-ds-small text-content-secondary">{[item.medicine.strength, item.medicine.route].filter(Boolean).join(' · ')} | {item.morningDose}+{item.noonDose}+{item.nightDose} · {item.instruction} · {item.duration} days</span>
                       </span>
                       <button onClick={() => removeMedicine(idx)} aria-label={`Remove ${item.medicine.brandName}`} className="p-1 text-ink-300 transition hover:text-[#ed7272]"><Trash2 size={16} /></button>
                     </div>

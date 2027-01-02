@@ -15,9 +15,10 @@ dist-ssr
 # Vite dependency cache — should never be committed
 .vite
 
-# Environment secrets — should never be committed
+# Environment secrets — should never be committed (only .env.example is tracked)
 .env
-.env.local
+.env.*
+!.env.example
 
 # Android build/signing outputs
 android/app/release/
@@ -26,6 +27,15 @@ android/app/build/
 *.aab
 *.keystore
 *.jks
+# Android signing keys/config — never commit (PR1 audit finding 8).
+# NOTE: ignoring does not untrack an already-tracked file; the owner must
+# `git rm --cached` it and rotate the key (see dead-code-owner-deletions.md).
+dococlock-release
+**/dococlock-release
+upload-keystore*
+keystore.properties
+android/keystore.properties
+android/app/keystore.properties
 
 # Editor directories and files
 .vscode/*
@@ -41,3 +51,11 @@ build_*.txt
 # Generated QA intermediates
 tmp/
 coverage/
+# Key material and tool state — never commit
+*.p12
+*.pfx
+*.pem
+*.key
+supabase/.temp/
+.netlify/
+*.tsbuildinfo

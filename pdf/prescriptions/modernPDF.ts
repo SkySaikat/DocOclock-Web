@@ -1,5 +1,6 @@
 import jsPDF from 'jspdf';
 import { PrescriptionData } from './types';
+import { formatMedicineName } from '../../utils/prescriptionMedicine';
 
 /**
  * MODERN PRESCRIPTION PDF
@@ -151,7 +152,7 @@ export function generateModernPDF(data: PrescriptionData): jsPDF {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10);
     doc.setTextColor(15, 23, 42);
-    doc.text(med.name, margin + 16, y + 7);
+    doc.text(formatMedicineName(med), margin + 16, y + 7);
 
     // Dosage & Duration chips
     doc.setFillColor(248, 250, 252);

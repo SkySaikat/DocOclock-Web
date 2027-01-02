@@ -11,7 +11,7 @@ export enum UserRole {
   ASSISTANT = 'ASSISTANT',
 }
 
-export type RegistrationStatus = 'pending' | 'approved' | 'rejected';
+export type RegistrationStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
 
 export type Relationship = 'Self' | 'Daughter' | 'Son' | 'Spouse' | 'Parent' | 'Other';
 // Statuses updated for strict queue management
@@ -230,8 +230,15 @@ export interface Prescription {
   notes: string;
   medicines: {
     name: string;
+    /** e.g. "500mg" — saved with the brand, not dropped (audit finding 3). */
+    strength?: string;
+    /** Form/route, e.g. "Tablet", "Syrup" (audit finding 3). */
+    route?: string;
     dosage: string;
     durationDays: number;
+    /** Doctor's exact instruction, e.g. "Empty stomach" (audit finding 4). */
+    instruction?: string;
+    /** Derived legacy flag kept for older readers/RPCs. */
     beforeAfterMeal: "before" | "after";
     startDate: string;
   }[];
@@ -241,13 +248,21 @@ export interface Prescription {
 export interface MedicineAlert {
   id: string;
   patientId: string;
+  /** Whose pills these are — family/child prescriptions stay named in the account holder's list. */
+  patientName?: string;
   appointmentId: string;
   doctorId?: string;
   hospitalId?: string;
   medicineName: string;
+  strength?: string;
+  route?: string;
   dosage: string;
   startDate: string;
   durationDays: number;
+  /** All scheduled slots taken today. Prefer completedSlots for per-slot UI. */
   completed: boolean;
+  /** [morning, noon, night] taken state for today. */
+  completedSlots?: [boolean, boolean, boolean];
+  instruction?: string;
   beforeAfterMeal?: string;
 }
