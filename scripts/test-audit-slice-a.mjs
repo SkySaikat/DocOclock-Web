@@ -210,7 +210,7 @@ export async function testAuditSliceA(db, asRole) {
     await db.query("insert into public.chambers(id,doctor_id,hospital_name,address,consultation_fee,daily_booking_limit,status) values($1,$2,'Slice A Held','QA',500,5,'active')", [c, doctor]);
     await db.query('insert into public.schedules(chamber_id,day_of_week,start_time,end_time,max_patients) values($1,$2,$3,$4,5)', [c, String(dowTomorrow), '09:00', '12:00']);
     let seq = 0;
-    const row = async (slot, reserved) => { await asRole('postgres'); return (await scalar(
+    const row = async (slot, reserved = false) => { await asRole('postgres'); return (await scalar(
       `insert into public.appointments(patient_id,patient_name,patient_phone,doctor_id,doctor_name,hospital_id,hospital_name,fee,appointment_date,appointment_time,status,serial_number,booking_slot_number,is_reserved)
        values($1,'Fictional Held',$2,$3,'Fictional Slice A',$4,'Slice A Held',500,$5,'Walk-in','waiting',$6,$6,$7) returning id`,
       [reserved ? 'RESERVED' : `walk-in-held-${n}-${slot}`, `0130000${n}${slot}0`, doctor, c, tomorrow, slot, reserved])).id; };
