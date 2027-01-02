@@ -5,6 +5,15 @@ export type DoseSlot = 0 | 1 | 2;
 export const DOSE_SLOTS: DoseSlot[] = [0, 1, 2];
 
 /**
+ * Day a dose belongs to. Night runs until 04:00, so a dose taken at 00:10 is
+ * last evening's. Device time, to match the tracker's morning/noon/night.
+ */
+export function doseDate(now = Date.now()): string {
+  const d = new Date(now - 4 * 3600000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/**
  * Numeric amount for one dose token. Prescriptions store halves as '½' /
  * '1½'; manual entries may store '0.5'. Number('½') is NaN, which used to
  * render half tablets as 0 pills (audit finding 7).

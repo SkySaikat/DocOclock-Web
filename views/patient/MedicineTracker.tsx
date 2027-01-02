@@ -1,4 +1,4 @@
-import {groupMedicineAlerts,medicineDaysLeft,doseAtSlot,formatPillCount,type DoseSlot} from '../../utils/medicineGroups';
+import {groupMedicineAlerts,medicineDaysLeft,doseAtSlot,doseDate,formatPillCount,type DoseSlot} from '../../utils/medicineGroups';
 import {formatMedicineName,instructionLabel} from '../../utils/prescriptionMedicine';
 import {clinicDate} from '../../utils/appointments';
 import React, { useState, useMemo, useEffect } from 'react';
@@ -11,10 +11,10 @@ import { MedicineAlert } from '../../types';
 
 export const MedicineTracker: React.FC = () => {
    const [refresh, setRefresh] = useState(0);
-   const [today,setToday]=useState(clinicDate());
+   const [today,setToday]=useState(()=>doseDate());
    const [hour,setHour]=useState(()=>new Date().getHours());
    const [loadError,setLoadError]=useState(false);
-   useEffect(()=>{const refresh=()=>{setToday(clinicDate());setHour(new Date().getHours());};const timer=setInterval(refresh,30000);window.addEventListener('focus',refresh);return ()=>{clearInterval(timer);window.removeEventListener('focus',refresh);};},[]);
+   useEffect(()=>{const refresh=()=>{setToday(doseDate());setHour(new Date().getHours());};const timer=setInterval(refresh,30000);window.addEventListener('focus',refresh);return ()=>{clearInterval(timer);window.removeEventListener('focus',refresh);};},[]);
    const patient = PatientStorage.get();
    const currentPatientId = patient?.id;
 
@@ -43,7 +43,8 @@ export const MedicineTracker: React.FC = () => {
                const doc = allDoctors.find(d => String(d.id) === String(a.doctorId));
                return {
                   ...a,
-                  daysLeft:medicineDaysLeft(a.startDate,a.durationDays,today),
+                  // A prescription written after midnight starts today even though the night session is still yesterday's.
+                  daysLeft:medicineDaysLeft(a.startDate,a.durationDays,a.startDate?.slice(0,10)>today ? clinicDate() : today),
                   doctorName: doc?.name || 'Your Doctor'
                };
             });

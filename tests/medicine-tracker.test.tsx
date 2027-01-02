@@ -1,49 +1,61 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
-import { clinicDate } from '../utils/appointments';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
-const state = vi.hoisted(() => ({ dosage: '1+0+1', taken: [false, false, false] }));
-vi.mock('../storage', () => ({
+const rx = vi.hoisted(() => ({ dosage: '1+0+1', start: '2027-01-05' }));
+// Real storage.ts, so the saved "taken" keys are exercised too.
+vi.mock('../supabase', () => ({
+  supabase: {
+    from: (table: string) => {
+      const data = table === 'prescriptions'
+        ? [{ id: 'rx1', patient_id: 'p1', doctor_id: 'd1', date: rx.start, created_at: rx.start, medicines: [
+            { name: 'Napa', dosage: rx.dosage, duration_days: 5, before_after_meal: 'after', start_date: rx.start }] }]
+        : [];
+      const chain: any = new Proxy({}, { get: (_t, key) => key === 'then' ? (resolve: any) => resolve({ data, error: null }) : () => chain });
+      return chain;
+    },
+  },
+}));
+vi.mock('../storage', async original => ({
+  ...(await original<typeof import('../storage')>()),
   PatientStorage: { get: () => ({ id: 'p1', name: 'QA Patient' }) },
   fetchDoctors: async () => [],
   fetchMedicineCatalog: async () => [],
-  saveUserMedicine: vi.fn(),
-  toggleMedicineAlert: (_id: string, done: boolean, slot: number) => { state.taken[slot] = done; },
-  fetchMedicineAlerts: async () => [{
-    id: 'rx-med-0', patientId: 'p1', doctorId: 'd1', medicineName: 'Napa', dosage: state.dosage,
-    startDate: clinicDate(), durationDays: 5, beforeAfterMeal: 'after', completed: false, completedSlots: [...state.taken],
-  }],
 }));
 vi.mock('../components/doctor/queue/QueueClock', () => ({ QueueClock: () => null }));
 import { MedicineTracker } from '../views/patient/MedicineTracker';
 
-const open = async (hour: number) => {
-  vi.setSystemTime(new Date(2027, 0, 5, hour));
-  const view = render(<MedicineTracker />);
-  await act(async () => {});
-  return within(view.getByRole('region', { name: 'What to take now' }));
+const at = (day: number, hour: number, minute = 0) => vi.setSystemTime(new Date(2027, 0, day, hour, minute));
+const later = async (day: number, hour: number, minute = 0) => {
+  at(day, hour, minute);
+  await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
 };
-beforeEach(() => { vi.useFakeTimers(); state.dosage = '1+0+1'; state.taken = [false, false, false]; });
+const open = async () => { render(<MedicineTracker />); await act(async () => {}); };
+const take = () => act(async () => { fireEvent.click(screen.getByText('Mark As Taken')); });
+
+beforeEach(() => { vi.useFakeTimers(); localStorage.clear(); rx.dosage = '1+0+1'; rx.start = '2027-01-05'; });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 it('does not ask again for a dose just taken, then offers the night dose at night', async () => {
-  const card = await open(9);
-  expect(card.getByText(/1 pill Now \| Morning/)).toBeTruthy();
-  await act(async () => { fireEvent.click(card.getByText('Mark As Taken')); });
-  expect(state.taken).toEqual([true, false, false]);
-  expect(document.body.textContent).toContain('All Set for Now!');
-  expect(document.body.textContent).not.toContain('Mark As Taken');
-
-  // The page is left open until the evening.
-  vi.setSystemTime(new Date(2027, 0, 5, 20));
-  await act(async () => { vi.advanceTimersByTime(30000); });
-  expect(document.body.textContent).toMatch(/1 pill Now \| Night/);
+  at(5, 9);
+  await open();
+  expect(screen.getByText(/1 pill Now \| Morning/)).toBeTruthy();
+  await take();
+  expect(screen.getByText('All Set for Now!')).toBeTruthy();
+  await later(5, 20); // page left open
+  expect(screen.getByText(/1 pill Now \| Night/)).toBeTruthy();
 });
 
-it('a night-only medicine is not offered in the morning', async () => {
-  state.dosage = '0+0+1';
-  const card = await open(9);
-  expect(card.getByText('All Set for Now!')).toBeTruthy();
+it('a night dose stays taken after midnight and is due again the next evening', async () => {
+  rx.dosage = '0+0+1';
+  at(5, 9);
+  await open();
+  expect(screen.getByText('All Set for Now!')).toBeTruthy(); // night-only: not offered in the morning
+  await later(5, 23);
+  await take();
+  await later(6, 0, 10);
+  expect(screen.getByText('All Set for Now!')).toBeTruthy();
+  await later(6, 20);
+  expect(screen.getByText(/1 pill Now \| Night/)).toBeTruthy();
 });

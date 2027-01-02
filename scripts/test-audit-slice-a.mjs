@@ -201,6 +201,19 @@ export async function testAuditSliceA(db, asRole) {
   const availability = (await scalar('select public.booking_availability($1,$2) a', [chamber, tomorrow])).a;
   assert.equal(availability.count, 2, 'availability counts the walk-in, so the app shows the day as full');
   assert.deepEqual([...availability.takenSerials].sort(), [1, 2]);
+  // Held places: a walk-in sitting in one uses that hold up instead of being counted twice.
+  await asRole('postgres');
+  const heldChamber = id(40);
+  await db.query("insert into public.chambers(id,doctor_id,hospital_name,address,consultation_fee,daily_booking_limit,status) values($1,$2,'Slice A Held','QA',500,4,'active')", [heldChamber, doctor]);
+  await db.query('insert into public.schedules(chamber_id,day_of_week,start_time,end_time,max_patients) values($1,$2,$3,$4,4)', [heldChamber, String(dowTomorrow), '09:00', '12:00']);
+  await db.query('insert into public.queue_sessions(doctor_id,hospital_id,session_date,reserved_slots_count) values($1,$2,$3,2)', [doctor, heldChamber, tomorrow]);
+  await db.query(
+    "insert into public.appointments(patient_id,patient_name,patient_phone,doctor_id,doctor_name,hospital_id,hospital_name,fee,appointment_date,appointment_time,status,serial_number,booking_slot_number) values('walk-in-held','Fictional Held','01300000120',$1,'Fictional Slice A',$2,'Slice A Held',500,$3,'Walk-in','waiting',1,1)",
+    [doctor, heldChamber, tomorrow]);
+  const heldOnline = [await book(patient, heldChamber, tomorrow, id(41), 'Held One'), await book(other, heldChamber, tomorrow, id(42), 'Held Two')];
+  assert.deepEqual(heldOnline.map(a => a.booking_slot_number), [3, 4], 'limit 4, 2 held, 1 walk-in in a held place: 2 online places');
+  await asRole('authenticated', third);
+  await assert.rejects(db.query('select public.book_appointment($1,$2,$3)', [heldChamber, tomorrow, id(43)]), /Booking limit reached/, 'the last held place stays held');
   // Post-cancel ETA: serials keep growing, ETA must follow patients ahead.
   const eta1 = await book(patient, etaChamber, tomorrow, id(34), 'ETA One');
   const eta2 = await book(other, etaChamber, tomorrow, id(35), 'ETA Two');

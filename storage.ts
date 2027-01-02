@@ -5,7 +5,7 @@ import { validPatientPhone, type FeeQuote } from './utils/booking';
 import { Patient, Doctor, Appointment, Prescription, MedicineAlert, UserRole, AppointmentStatus } from './types';
 import { downloadPrescriptionPDF as generatePDF, PrescriptionData } from './pdf/prescriptions';
 import { instructionLabel, formatMedicineName, mapPrescriptionMedicineRow } from './utils/prescriptionMedicine';
-import { takenSlots, allScheduledTaken, setTakenSlot, type DoseSlot } from './utils/medicineGroups';
+import { doseDate, takenSlots, allScheduledTaken, setTakenSlot, type DoseSlot } from './utils/medicineGroups';
 
 export interface DoctorPracticeSettings {
   dailyBookingLimit: number;
@@ -322,8 +322,8 @@ export const fetchMedicineAlerts = async (patientId: string): Promise<MedicineAl
             dosage: med.dosage,
             startDate: med.startDate || rx.date,
             durationDays: med.durationDays,
-            completedSlots: takenSlots(takenMap, alertId, clinicDate()),
-            completed: allScheduledTaken(takenMap, alertId, clinicDate(), med.dosage)
+            completedSlots: takenSlots(takenMap, alertId, doseDate()),
+            completed: allScheduledTaken(takenMap, alertId, doseDate(), med.dosage)
           });
         });
       });
@@ -342,8 +342,8 @@ export const fetchMedicineAlerts = async (patientId: string): Promise<MedicineAl
         dosage: med.dosage,
         startDate: med.created_at,
         durationDays: med.duration_days,
-        completedSlots: takenSlots(takenMap, alertId, clinicDate()),
-        completed: allScheduledTaken(takenMap, alertId, clinicDate(), med.dosage)
+        completedSlots: takenSlots(takenMap, alertId, doseDate()),
+        completed: allScheduledTaken(takenMap, alertId, doseDate(), med.dosage)
       });
     });
 
@@ -386,7 +386,7 @@ export const getMedicineAlerts = (): MedicineAlert[] => {
 export const toggleMedicineAlert = (alertId: string, completed?: boolean, slot?: DoseSlot) => {
   if (!isBrowser) return;
   const takenMap = getMedicineTakenMap();
-  const date = clinicDate();
+  const date = doseDate();
   if (slot === undefined) {
     const next = completed ?? !takenMap[`${alertId}:${date}`];
     saveMedicineTakenMap(setTakenSlot(setTakenSlot(setTakenSlot(takenMap, alertId, date, 0, next), alertId, date, 1, next), alertId, date, 2, next));
